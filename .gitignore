@@ -1,0 +1,25 @@
+# Secrets
+.env
+credentials.json
+token.json
+*.json
+api_key*.txt
+*secret*.txt
+clientID*.txt
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
