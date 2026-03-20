@@ -672,7 +672,7 @@ body {
 .sched-block.type-focus   { background: var(--sched-focus-bg);   color: var(--sched-focus-fg);   border-left: 3px solid var(--sched-focus-fg); }
 .sched-block.type-work    { background: var(--sched-work-bg);    color: var(--sched-work-fg);    border-left: 3px solid var(--sched-work-fg); }
 .sched-block.type-meeting { background: var(--sched-meeting-bg); color: var(--sched-meeting-fg); border-left: 3px solid var(--sched-meeting-fg); }
-.sched-block.type-break   { background: var(--sched-break-bg);   color: var(--sched-break-fg);   border-left: 3px solid var(--sched-break-fg); }
+.sched-block.type-break   { background: var(--sched-break-bg);   color: var(--sched-break-fg);   border-left: 3px dashed var(--sched-break-fg); font-style: italic; }
 .sched-block.past-block   { opacity: .45; cursor: default; pointer-events: none; }
 
 .sched-block-title {
@@ -684,6 +684,14 @@ body {
   font-size: 10px;
   opacity: .75;
   margin-top: 1px;
+}
+
+.sched-block-subtype {
+  font-size: 9px;
+  opacity: .7;
+  margin-top: 1px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
 }
 
 .sched-block-task-tag {
@@ -896,6 +904,33 @@ body {
 .tag-due.due-future  { background: var(--accent-lt); color: var(--accent); }
 .tag-done            { background: #DCFCE7; color: var(--success); }
 .tag-incomplete      { background: var(--amber-lt); color: #854F0B; }
+.review-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  width: 100%;
+  background: none;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  text-align: left;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text);
+}
+.review-row:hover { background: var(--accent-lt); }
+.review-row:last-child { border-bottom: none; }
+.review-group-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 12px 4px 4px;
+}
 
 /* Single add-task button at bottom of priority column */
 .add-task-footer {
@@ -1301,6 +1336,36 @@ body {
   color: var(--muted);
   line-height: 1.5;
   margin-top: 4px;
+}
+
+/* Break inline action popover */
+.break-action-popover {
+  position: fixed;
+  z-index: 200;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.12);
+  padding: 10px 12px;
+  min-width: 180px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+.break-action-title {
+  font-weight: 600;
+  color: var(--fg);
+  margin-bottom: 6px;
+  font-style: italic;
+  color: var(--sched-break-fg);
+}
+.break-action-time {
+  font-size: 10px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.break-action-btns {
+  display: flex;
+  gap: 6px;
 }
 
 /* ══════════════════════════════

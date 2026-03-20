@@ -1046,6 +1046,10 @@ const ResearchDeskApp = {
     } else if (type === 'newtask') {
       title.textContent = 'New Task';
       this._renderSidePanelTask(body, { title: '', priority: data.priority || 'someday', status: 'todo', project: null, dueDate: null, estimate: null, incomplete: false, missingFields: [] });
+    } else if (type === 'review') {
+      const count = this.state.tasks.filter(t => t.incomplete).length;
+      title.textContent = `Incomplete Tasks (${count})`;
+      this._renderSidePanelReview(body);
     }
 
     panel.classList.add('open');
@@ -1425,6 +1429,52 @@ const ResearchDeskApp = {
 
       this.closeSidePanel();
     });
+  },
+
+  _renderSidePanelReview(container) {
+    const incomplete = this.state.tasks.filter(t => t.incomplete);
+
+    if (!incomplete.length) {
+      container.innerHTML = '<p class="sp-note" style="padding:16px 4px">All tasks are complete. Nothing to review.</p>';
+      return;
+    }
+
+    // Group by number of missing fields (ascending — easiest to fix first)
+    const groups = { 1: [], 2: [], 3: [] };
+    for (const task of incomplete) {
+      const n = task.missingFields.length;
+      if (groups[n]) groups[n].push(task);
+    }
+
+    // Sort alphabetically within each group
+    for (const arr of Object.values(groups)) {
+      arr.sort((a, b) => a.title.localeCompare(b.title));
+    }
+
+    const labels = { 1: 'Missing 1 field', 2: 'Missing 2 fields', 3: 'Missing 3 fields' };
+    container.innerHTML = '';
+
+    for (const n of [1, 2, 3]) {
+      const arr = groups[n];
+      if (!arr.length) continue;
+
+      const header = document.createElement('div');
+      header.className = 'review-group-header';
+      header.textContent = labels[n];
+      container.appendChild(header);
+
+      for (const task of arr) {
+        const row = document.createElement('button');
+        row.className = 'review-row';
+        row.innerHTML = `
+          <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this._esc(task.title)}</span>
+          <span class="tag-pill tag-incomplete" style="flex-shrink:0">⚠ ${(task.missingFields || []).join(', ')}</span>`;
+        row.addEventListener('click', () => {
+          this.openSidePanel('task', { task, autoSuggest: true });
+        });
+        container.appendChild(row);
+      }
+    }
   },
 
   // Brief card openers
