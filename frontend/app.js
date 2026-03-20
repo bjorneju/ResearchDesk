@@ -464,9 +464,17 @@ const ResearchDeskApp = {
 
       const t = title.toLowerCase();
       let type = 'work';
-      if (/\bbreak\b|lunch|coffee|rest/.test(t))                  type = 'break';
+      if (/\bbreak\b|lunch|coffee|rest|physical break/.test(t))    type = 'break';
       else if (/meeting|call|sync|standup|review|interview/.test(t)) type = 'meeting';
       else if (/focus|writing|research|analysis|deep|reading|draft|code/.test(t)) type = 'focus';
+
+      // Extract subtype label for break blocks (text after " — " separator)
+      let subtype = null;
+      if (type === 'break') {
+        const sep = title.indexOf(' — ');
+        if (sep >= 0) subtype = title.slice(sep + 3).trim();
+        else if (/^lunch$/i.test(title.trim())) subtype = 'lunch';
+      }
 
       blocks.push({
         id: `sb-${blocks.length}`,
@@ -476,6 +484,7 @@ const ResearchDeskApp = {
         end:   `${String(endH).padStart(2,'0')}:${String(endM).padStart(2,'0')}`,
         startH, startM, endH, endM,
         type,
+        subtype,
       });
     }
     return blocks;
@@ -577,11 +586,18 @@ const ResearchDeskApp = {
         el.className = `sched-block type-${block.type}`;
         el.style.gridColumn = String(col);
         el.style.gridRow    = `${startRow} / span ${span}`;
+        const subtypeLabel = block.type === 'break' && block.subtype
+          ? `<div class="sched-block-subtype">${this._esc(block.subtype)}</div>` : '';
         el.innerHTML = `
           <div class="sched-block-title">${this._esc(block.title)}</div>
           <div class="sched-block-time">${this._esc(block.start)}–${this._esc(block.end)}</div>
+          ${subtypeLabel}
           ${matchedTask?.project ? `<div class="sched-block-task-tag" style="background:${this._projectColor(matchedTask.project)}">${this._esc(matchedTask.project)}</div>` : ''}`;
-        el.addEventListener('click', () => this.openSidePanel('schedule', { block, dateStr: todayStr }));
+        if (block.type === 'break') {
+          el.addEventListener('click', e => this.openBreakAction(e, block, todayStr));
+        } else {
+          el.addEventListener('click', () => this.openSidePanel('schedule', { block, dateStr: todayStr }));
+        }
         grid.appendChild(el);
       });
     }
@@ -1168,6 +1184,7 @@ const ResearchDeskApp = {
     const newStatus   = document.getElementById('sp-status')?.value          || 'todo';
     const newProject  = document.getElementById('sp-project')?.value         || null;
     const newDue      = document.getElementById('sp-due')?.value             || null;
+    const newEstimate = document.getElementById('sp-estimate')?.value.trim() || null;
 
     if (!newTitle) return;
 
@@ -1178,6 +1195,7 @@ const ResearchDeskApp = {
       if (newStatus !== 'todo')      parts.push(`status ${newStatus}`);
       if (newProject)                parts.push(`project ${newProject}`);
       if (newDue)                    parts.push(`due ${newDue}`);
+      if (newEstimate)               parts.push(`estimate ~${newEstimate}`);
       instruction = parts.join(', ');
     } else {
       const changes = [];
@@ -1195,6 +1213,9 @@ const ResearchDeskApp = {
       }
       if ((newDue || '') !== (original.dueDate || '')) {
         changes.push(newDue ? `set due date ${newDue}` : 'remove due date');
+      }
+      if ((newEstimate || '') !== (original.estimate || '')) {
+        changes.push(newEstimate ? `set estimate to ~${newEstimate}` : 'remove estimate');
       }
       if (!changes.length) { this.closeSidePanel(); return; }
       instruction = `update task '${original.title}': ${changes.join(', ')}`;
