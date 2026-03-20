@@ -2,6 +2,14 @@
 
 A localhost research assistant web app for daily briefings and AI-assisted work sessions.
 
+## Prerequisites
+
+- **Python 3.11+** — The application requires Python 3.11 or later
+- **Anthropic API key** — Required for Claude integration
+- **Google OAuth credentials** (optional) — For Gmail and Calendar integration
+- **OpenAI API key** (optional) — For additional AI features
+- **ffmpeg** — Required for long audio splitting (`apt install ffmpeg` / `brew install ffmpeg` / `choco install ffmpeg`)
+
 ## Setup
 
 1. **Clone and install dependencies**
