@@ -14,6 +14,7 @@ SCOPES = [
     "https://www.googleapis.com/auth/calendar",
     "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/drive.file",
     "https://www.googleapis.com/auth/drive.readonly",
 ]
 
@@ -48,6 +49,10 @@ def get_credentials() -> Credentials:
     return creds
 
 
+# NOTE: OAuth state is stored in memory. If the server restarts between
+# /auth/google/start and /auth/google/callback, the flow will fail with a
+# "state mismatch" error. To fix: re-authenticate by visiting /auth/google/start.
+# For a single-user localhost app this is acceptable.
 # Holds in-progress flows keyed by OAuth state so the code_verifier survives
 # the redirect. A plain dict is fine for a single-user localhost app.
 _pending_flows: dict[str, Flow] = {}

@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from googleapiclient.discovery import build
 
+from config import config
 from services.google_auth import get_credentials
 
 logger = logging.getLogger(__name__)
@@ -35,21 +36,32 @@ def _parse_event(event: dict) -> dict:
     }
 
 
+def _sort_key(event: dict) -> str:
+    """Sort key for calendar events — uses start_time string (ISO format sorts correctly)."""
+    return event.get("start_time", "") or ""
+
+
 def _fetch_events(time_min: str, time_max: str) -> list[dict]:
     try:
         service = _build_service()
-        result = (
-            service.events()
-            .list(
-                calendarId="primary",
-                timeMin=time_min,
-                timeMax=time_max,
-                singleEvents=True,
-                orderBy="startTime",
-            )
-            .execute()
-        )
-        return [_parse_event(e) for e in result.get("items", [])]
+        all_events = []
+        for calendar_id in config.calendar_ids:
+            try:
+                result = (
+                    service.events()
+                    .list(
+                        calendarId=calendar_id,
+                        timeMin=time_min,
+                        timeMax=time_max,
+                        singleEvents=True,
+                        orderBy="startTime",
+                    )
+                    .execute()
+                )
+                all_events.extend(_parse_event(e) for e in result.get("items", []))
+            except Exception as exc:
+                logger.warning("Could not fetch calendar %s: %s", calendar_id, exc)
+        return sorted(all_events, key=_sort_key)
     except RuntimeError as exc:
         logger.warning("Calendar not available (not authenticated): %s", exc)
         return []
@@ -72,6 +84,8 @@ def get_tomorrows_events() -> list[dict]:
     return _fetch_events(time_min, time_max)
 
 
+# STATUS: uncalled — needs wiring
+# REASON: Creates a Google Calendar event; no router endpoint exposes it yet.
 def create_event(
     title: str,
     start_datetime: datetime,
@@ -86,10 +100,12 @@ def create_event(
         "start": {"dateTime": start_datetime.isoformat(), "timeZone": "UTC"},
         "end": {"dateTime": end_datetime.isoformat(), "timeZone": "UTC"},
     }
-    created = service.events().insert(calendarId="primary", body=body).execute()
+    created = service.events().insert(calendarId=config.calendar_write_id, body=body).execute()
     return _parse_event(created)
 
 
+# STATUS: uncalled — needs wiring
+# REASON: Filters upcoming events by deadline keywords; no router endpoint exposes it yet.
 def get_upcoming_deadlines(days_ahead: int = 14) -> list[dict]:
     """Return events in the next N days whose title/description contain deadline keywords."""
     now = datetime.now(timezone.utc)

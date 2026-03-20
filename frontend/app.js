@@ -35,6 +35,7 @@ const ResearchDeskApp = {
       this.checkAuthStatus(),
       this.loadTasks(),
       this._loadProjects(),
+      this._autoLoadBriefing(),
     ]);
 
     // Update now-line every minute
@@ -83,6 +84,8 @@ const ResearchDeskApp = {
     // Top bar buttons
     document.getElementById('btn-generate')
       .addEventListener('click', () => this.generateBriefing());
+    document.getElementById('btn-regenerate')
+      ?.addEventListener('click', () => this.regenerateBriefing());
     document.getElementById('btn-settings')
       .addEventListener('click', () => this.toggleSettings());
     document.getElementById('btn-chat')
@@ -225,27 +228,7 @@ const ResearchDeskApp = {
     try {
       const data = await this._fetch('/api/briefing/generate', { method: 'POST' });
       if (data.error) throw new Error(data.error);
-
-      // Parse and store
-      this.state.briefSections = this._parseBriefingSections(data.briefing || '');
-      const today = this._todayStr();
-      this.state.scheduleData[today] = this._parseScheduleMarkdown(data.schedule || '');
-
-      // Infer which tasks are selected for today from the schedule
-      this.state.todayTaskTitles = this._inferTodayTasks(this.state.scheduleData[today]);
-      this._saveState();
-
-      // Render all panels
-      this._renderBriefPanel();
-      this._renderScheduleGrid();
-      this._renderAllPanel();
-
-      // Check schedule/task consistency after both are rendered
-      setTimeout(() => this.reconcileScheduleAndTasks(), 500);
-
-      if (data.context_health?.token_estimate != null) {
-        this._appendContextHealth(data.context_health.token_estimate);
-      }
+      this._applyBriefingData(data);
     } catch (err) {
       errEl.textContent = `Could not generate briefing: ${err.message}`;
       errEl.classList.remove('hidden');
@@ -253,6 +236,78 @@ const ResearchDeskApp = {
       loading.classList.add('hidden');
       btn.disabled = false;
       this.isGenerating = false;
+    }
+  },
+
+  async regenerateBriefing() {
+    if (this.isGenerating) return;
+    this.isGenerating = true;
+
+    const btn     = document.getElementById('btn-regenerate');
+    const loading = document.getElementById('briefing-loading');
+    const errEl   = document.getElementById('briefing-error');
+
+    if (btn) btn.disabled = true;
+    loading.classList.remove('hidden');
+    errEl.classList.add('hidden');
+
+    try {
+      const data = await this._fetch('/api/briefing/regenerate', { method: 'POST' });
+      if (data.error) throw new Error(data.error);
+      this._applyBriefingData(data);
+    } catch (err) {
+      errEl.textContent = `Could not regenerate briefing: ${err.message}`;
+      errEl.classList.remove('hidden');
+    } finally {
+      loading.classList.add('hidden');
+      if (btn) btn.disabled = false;
+      this.isGenerating = false;
+    }
+  },
+
+  async _autoLoadBriefing() {
+    try {
+      const data = await this._fetch('/api/briefing/morning');
+      if (data.error || !data.briefing) return;
+      this._applyBriefingData(data);
+    } catch { /* silently ignore — user can click Generate */ }
+  },
+
+  _applyBriefingData(data) {
+    // Parse and store
+    this.state.briefSections = this._parseBriefingSections(data.briefing || '');
+    const today = this._todayStr();
+    this.state.scheduleData[today] = this._parseScheduleMarkdown(data.schedule || '');
+
+    // Infer which tasks are selected for today from the schedule
+    this.state.todayTaskTitles = this._inferTodayTasks(this.state.scheduleData[today]);
+    this._saveState();
+
+    // Show cached-at indicator if applicable
+    const metaEl = document.getElementById('brief-meta');
+    const genAtEl = document.getElementById('brief-generated-at');
+    if (metaEl && genAtEl) {
+      if (data.cached && data.generated_at) {
+        const t = new Date(data.generated_at);
+        const hhmm = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        genAtEl.textContent = `Generated at ${hhmm}`;
+        metaEl.classList.remove('hidden');
+      } else {
+        genAtEl.textContent = '';
+        metaEl.classList.remove('hidden');
+      }
+    }
+
+    // Render all panels
+    this._renderBriefPanel();
+    this._renderScheduleGrid();
+    this._renderAllPanel();
+
+    // Check schedule/task consistency after both are rendered
+    setTimeout(() => this.reconcileScheduleAndTasks(), 500);
+
+    if (data.context_health?.token_estimate != null) {
+      this._appendContextHealth(data.context_health.token_estimate);
     }
   },
 

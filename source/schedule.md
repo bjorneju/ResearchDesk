@@ -28,12 +28,23 @@ Rules:
 - Anchor every fixed calendar event at its real time. These are immovable.
 - Fill remaining time with focused work blocks drawn from the URGENT and THIS WEEK
   task sections. Prioritize URGENT items.
+- IMPORTANT: When a work block corresponds to a task from the task list, copy the
+  task description VERBATIM into the Block column. Do not paraphrase, shorten, or
+  summarise task names. This exact match is used by the system to link schedule
+  blocks to tasks. Calendar events are exempt — use their real names.
+- Work day starts at 10:00. Do not schedule work before 10:00.
 - Work blocks should be 45–90 minutes long. Never schedule more than 90 minutes of
   focused work without a break.
 - Include a break after every 1–2 work blocks: 10–15 minutes minimum.
-- Include a lunch break of at least 30 minutes (assume midday if not specified).
-- Include a 15-minute "email/admin" buffer before the end of the day.
-- Do not schedule work after 6pm unless a calendar event forces it.
+- Include a lunch break of exactly 1 hour. Lunch should start between 12:00 and 13:00
+  (no later than 13:00). If the calendar forces it, 13:00 is acceptable as a late start.
+- The last major work block should end by 16:00.
+- Email/admin buffer and end-of-day wrap-up must be completed by 17:00.
+- If meetings are scheduled after 16:00, include them — but compensate by adding longer
+  or extra breaks earlier in the day, or note that breaks can be taken from home.
+- Do not schedule work after 17:00 unless a calendar event forces it. If a late meeting
+  requires work after 17:00, add a note: "💡 Consider taking a break from home before
+  this meeting."
 - If the calendar is heavily meeting-heavy (>3 hours of meetings), flag this at the
   top: "⚠️ Heavy meeting day — deep work opportunities are limited."
 - If the calendar is light (<1 hour of meetings), note this:
@@ -55,17 +66,16 @@ Use this exact format. No prose, no explanation, no preamble.
 
 | Time | Block | Notes |
 |------|-------|-------|
-| 08:00 | Morning briefing + plan | Review ResearchDesk output |
-| 08:15 | [Task from URGENT or THIS WEEK] | [which project / why prioritized] |
-| 09:45 | ☕ Break | |
-| 10:00 | [Fixed calendar event] | [prep note if any] |
-| 11:00 | [Task block] | |
-| 12:30 | 🍽 Lunch | |
-| 13:15 | [Task block] | |
-| 14:45 | ☕ Break | |
-| 15:00 | [Fixed calendar event or task] | |
-| 16:30 | 📧 Email + admin | Reply to flagged emails, quick tasks |
-| 17:00 | End of day wrap-up | Log progress, update task list |
+| 10:00 | Morning briefing + plan | Review ResearchDesk output |
+| 10:15 | [Task from URGENT or THIS WEEK] | [which project / why prioritized] |
+| 11:45 | ☕ Break | |
+| 12:00 | 🍽 Lunch | 1 hour — start no later than 13:00 |
+| 13:00 | [Task block] | |
+| 14:30 | ☕ Break | |
+| 14:45 | [Fixed calendar event or task] | |
+| 16:00 | 📧 Email + admin | Reply to flagged emails, quick tasks |
+| 16:30 | End of day wrap-up | Log progress, update task list |
+| 17:00 | ✅ Done | |
 ```
 
 Adjust times based on actual calendar. The table above is a template only.

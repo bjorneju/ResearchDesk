@@ -29,6 +29,8 @@ from services.file_service import (
     read_daily_log_list,
     read_project_source_files,
     write_project_brief,
+    load_cached_briefing,
+    save_briefing_cache,
 )
 
 logger = logging.getLogger(__name__)
@@ -39,24 +41,51 @@ router = APIRouter(tags=["chat"])
 # POST /api/briefing/generate
 # ---------------------------------------------------------------------------
 
+def _run_briefing_pipeline() -> dict:
+    """Run the full briefing generation pipeline and save to cache. Returns response dict."""
+    today = datetime.date.today().strftime("%Y-%m-%d")
+    context = build_morning_context()
+    briefing = generate_morning_briefing(context)
+    schedule = generate_schedule(
+        tasks=context.get("tasks", "(none)"),
+        calendar_today=context.get("calendar_today", "(none)"),
+    )
+    try:
+        save_briefing_cache(today, {
+            "date": today,
+            "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "briefing_text": briefing,
+            "schedule": schedule,
+            "tasks_snapshot": context.get("tasks", "(none)"),
+            "context_tokens": {"token_estimate": context.get("token_estimate")},
+        })
+    except Exception as save_err:
+        logger.error("save_briefing_cache failed: %s", save_err)
+    return {
+        "briefing": briefing,
+        "schedule": schedule,
+        "context_health": {"token_estimate": context.get("token_estimate")},
+        "cached": False,
+        "generated_at": None,
+    }
+
+
 @router.post("/api/briefing/generate")
 async def briefing_generate():
     try:
-        context = build_morning_context()
-        briefing = generate_morning_briefing(context)
-        schedule = generate_schedule(
-            tasks=context.get("tasks", "(none)"),
-            calendar_today=context.get("calendar_today", "(none)"),
-        )
-        return {
-            "briefing": briefing,
-            "schedule": schedule,
-            "context_health": {
-                "token_estimate": context.get("token_estimate"),
-            },
-        }
+        return _run_briefing_pipeline()
     except Exception as exc:
         logger.error("briefing_generate failed: %s", exc)
+        return JSONResponse(status_code=500, content={"error": str(exc)})
+
+
+@router.post("/api/briefing/regenerate")
+async def briefing_regenerate():
+    """Bypass cache, run full generation, overwrite today's cache file."""
+    try:
+        return _run_briefing_pipeline()
+    except Exception as exc:
+        logger.error("briefing_regenerate failed: %s", exc)
         return JSONResponse(status_code=500, content={"error": str(exc)})
 
 

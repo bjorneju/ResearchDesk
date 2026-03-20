@@ -66,6 +66,8 @@ def get_flagged_emails(max_results: int = 10) -> list[dict]:
         return []
 
 
+# STATUS: uncalled — needs wiring
+# REASON: Returns inbox unread count; no router endpoint or context layer uses it yet.
 def get_unread_count() -> int:
     """Return the total number of unread emails in the inbox."""
     try:
@@ -82,6 +84,8 @@ def get_unread_count() -> int:
         return 0
 
 
+# STATUS: uncalled — needs wiring
+# REASON: Creates a Gmail draft reply; no router endpoint exposes it yet.
 def create_draft_reply(thread_id: str, body: str) -> dict:
     """Create a draft reply to the given thread. Does NOT send it."""
     service = _build_service()
