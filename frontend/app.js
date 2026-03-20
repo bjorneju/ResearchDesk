@@ -1012,7 +1012,7 @@ const ResearchDeskApp = {
 
     if (type === 'task') {
       title.textContent = data.task.title ? 'Edit Task' : 'New Task';
-      this._renderSidePanelTask(body, data.task);
+      this._renderSidePanelTask(body, data.task, data.autoSuggest || false);
     } else if (type === 'brief') {
       title.textContent = data.label || 'Edit';
       this._renderSidePanelBrief(body, data);
@@ -1021,7 +1021,7 @@ const ResearchDeskApp = {
       this._renderSidePanelSchedule(body, data);
     } else if (type === 'newtask') {
       title.textContent = 'New Task';
-      this._renderSidePanelTask(body, { title: '', priority: data.priority || 'someday', status: 'todo', project: null, dueDate: null });
+      this._renderSidePanelTask(body, { title: '', priority: data.priority || 'someday', status: 'todo', project: null, dueDate: null, estimate: null, incomplete: false, missingFields: [] });
     }
 
     panel.classList.add('open');
@@ -1035,7 +1035,7 @@ const ResearchDeskApp = {
     panel?.setAttribute('aria-hidden', 'true');
   },
 
-  _renderSidePanelTask(container, task) {
+  _renderSidePanelTask(container, task, autoSuggest = false) {
     const isNew = !task.title;
     const priorityOpts = [
       { value: 'urgent',  label: 'Urgent' },
@@ -1082,6 +1082,16 @@ const ResearchDeskApp = {
         <input id="sp-due" class="sp-input" type="date" value="${task.dueDate || ''}" />
       </div>
       <div class="sp-field">
+        <label class="sp-label">Estimate</label>
+        <input id="sp-estimate" class="sp-input" type="text"
+          value="${this._esc(task.estimate || '')}"
+          placeholder="e.g. 2h, 90min, 8h" />
+      </div>
+      ${task.incomplete ? `
+      <div class="sp-field">
+        <button id="sp-suggest" class="btn btn-ghost btn-sm">Suggest missing fields</button>
+      </div>` : ''}
+      <div class="sp-field">
         <label class="sp-label">Notes</label>
         <textarea id="sp-notes" class="sp-textarea" placeholder="Optional notes…"></textarea>
       </div>
@@ -1090,6 +1100,57 @@ const ResearchDeskApp = {
         ${!isNew ? `<button id="sp-delete" class="btn btn-danger btn-sm">Delete</button>` : ''}
       </div>
       <p class="sp-note">Changes saved to master_tasks.md and logged.</p>`;
+
+    const _applySuggestions = (suggestions) => {
+      if (suggestions.project && !task.project) {
+        const sel = document.getElementById('sp-project');
+        if (sel) sel.value = suggestions.project;
+      }
+      if (suggestions.dueDate && !task.dueDate) {
+        const inp = document.getElementById('sp-due');
+        if (inp) inp.value = suggestions.dueDate;
+      }
+      if (suggestions.estimate && !task.estimate) {
+        const inp = document.getElementById('sp-estimate');
+        if (inp) inp.value = suggestions.estimate;
+      }
+      const btn = document.getElementById('sp-suggest');
+      if (btn) { btn.textContent = 'Suggestions applied'; btn.disabled = true; }
+    };
+
+    const _fetchSuggestions = async () => {
+      const cached = this.state.suggestionCache[task.title];
+      if (cached) { _applySuggestions(cached); return; }
+
+      const btn = document.getElementById('sp-suggest');
+      if (btn) { btn.textContent = 'Thinking…'; btn.disabled = true; }
+
+      try {
+        const data = await this._fetch('/api/tasks/suggest-fields', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: task.title,
+            project: task.project || null,
+            dueDate: task.dueDate || null,
+            estimate: task.estimate || null,
+            projects: this.state.projects,
+          }),
+        });
+        if (data.error) throw new Error(data.error);
+        this.state.suggestionCache[task.title] = data;
+        _applySuggestions(data);
+      } catch (err) {
+        const btn2 = document.getElementById('sp-suggest');
+        if (btn2) { btn2.textContent = 'Suggest missing fields'; btn2.disabled = false; }
+        console.error('suggest-fields failed:', err.message);
+      }
+    };
+
+    document.getElementById('sp-suggest')?.addEventListener('click', _fetchSuggestions);
+
+    if (autoSuggest && task.incomplete) {
+      _fetchSuggestions();
+    }
 
     document.getElementById('sp-save').addEventListener('click', () => {
       this._saveSidePanelTask(task, isNew);
