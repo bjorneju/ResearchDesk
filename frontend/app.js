@@ -884,6 +884,7 @@ const ResearchDeskApp = {
       });
       if (data.error) throw new Error(data.error);
       this.state.tasks = this._parseTasks(data.new_tasks ?? '');
+      this.state.rawTaskMarkdown = data.new_tasks ?? '';
       this._renderAllTaskViews();
     } catch (err) {
       console.error('Task update failed:', err.message);
@@ -1157,6 +1158,7 @@ const ResearchDeskApp = {
       });
       if (data.error) throw new Error(data.error);
       this.state.tasks = this._parseTasks(data.new_tasks ?? '');
+      this.state.rawTaskMarkdown = data.new_tasks ?? '';
       this._renderAllTaskViews();
       this.closeSidePanel();
     } catch (err) {
@@ -1387,6 +1389,7 @@ const ResearchDeskApp = {
       });
       if (data.error) throw new Error(data.error);
       this.state.tasks = this._parseTasks(data.new_tasks ?? '');
+      this.state.rawTaskMarkdown = data.new_tasks ?? '';
       // New task is automatically added to today's view
       if (!this.state.todayTaskTitles.includes(text)) {
         this.state.todayTaskTitles.push(text);
@@ -1564,6 +1567,7 @@ const ResearchDeskApp = {
 
       // Refresh tasks
       this.state.tasks = this._parseTasks(data.task_updates || '');
+      this.state.rawTaskMarkdown = data.task_updates || '';
       this._renderAllTaskViews();
     } catch (err) {
       loading.classList.add('hidden');
