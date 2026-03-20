@@ -832,6 +832,12 @@ const ResearchDeskApp = {
       pill.textContent = 'done';
       tags.appendChild(pill);
     }
+    if (task.incomplete) {
+      const pill = document.createElement('span');
+      pill.className = 'tag-pill tag-incomplete';
+      pill.textContent = `⚠ missing: ${task.missingFields.join(', ')}`;
+      tags.appendChild(pill);
+    }
     if (tags.children.length) body.appendChild(tags);
 
     card.appendChild(cb);
@@ -865,6 +871,12 @@ const ResearchDeskApp = {
       const pill = document.createElement('span');
       pill.className = `tag-pill tag-due ${this._dueDateClass(task.dueDate)}`;
       pill.textContent = task.dueDate;
+      tags.appendChild(pill);
+    }
+    if (task.incomplete) {
+      const pill = document.createElement('span');
+      pill.className = 'tag-pill tag-incomplete';
+      pill.textContent = `⚠ missing: ${task.missingFields.join(', ')}`;
       tags.appendChild(pill);
     }
     if (tags.children.length) card.appendChild(tags);
