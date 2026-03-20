@@ -686,14 +686,6 @@ body {
   margin-top: 1px;
 }
 
-.sched-block-subtype {
-  font-size: 9px;
-  opacity: .7;
-  margin-top: 1px;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
 .sched-block-task-tag {
   display: inline-block;
   margin-top: 3px;

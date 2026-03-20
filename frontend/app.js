@@ -1468,7 +1468,7 @@ const ResearchDeskApp = {
         row.className = 'review-row';
         row.innerHTML = `
           <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${this._esc(task.title)}</span>
-          <span class="tag-pill tag-incomplete" style="flex-shrink:0">⚠ ${(task.missingFields || []).join(', ')}</span>`;
+          <span class="tag-pill tag-incomplete" style="flex-shrink:0">⚠ ${this._esc((task.missingFields || []).join(', '))}</span>`;
         row.addEventListener('click', () => {
           this.openSidePanel('task', { task, autoSuggest: true });
         });
