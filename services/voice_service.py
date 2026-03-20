@@ -8,6 +8,11 @@ import os
 from pathlib import Path
 from datetime import date, datetime
 from config import config
+from pydub import AudioSegment
+from openai import OpenAI
+
+WHISPER_MAX_BYTES = 24 * 1024 * 1024   # 24 MB — 1 MB margin below Whisper's 25 MB limit
+CHUNK_DURATION_MS = 10 * 60 * 1000     # 10 minutes per chunk (~9.6 MB at 128 kbps)
 
 
 def is_voice_enabled() -> bool:
@@ -18,27 +23,73 @@ def transcribe_audio(audio_bytes: bytes, filename: str = "recording.webm") -> st
     """
     Transcribe audio using OpenAI Whisper API.
     Accepts webm, mp4, mp3, wav, m4a.
+    Files over 24 MB are split into 10-minute chunks and transcribed sequentially.
     Returns transcribed text. Raises on failure.
     """
     if not is_voice_enabled():
         raise RuntimeError("Set OPENAI_API_KEY in .env to enable voice.")
     try:
-        from openai import OpenAI
         client = OpenAI(api_key=config.OPENAI_API_KEY)
         suffix = Path(filename).suffix or ".webm"
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-            tmp.write(audio_bytes)
-            tmp_path = tmp.name
+
+        if len(audio_bytes) <= WHISPER_MAX_BYTES:
+            # --- Single-file path (unchanged) ---
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+                tmp.write(audio_bytes)
+                tmp_path = tmp.name
+            try:
+                with open(tmp_path, "rb") as f:
+                    transcript = client.audio.transcriptions.create(
+                        model="whisper-1",
+                        file=f,
+                    )
+                return transcript.text.strip()
+            finally:
+                os.unlink(tmp_path)
+
+        # --- Chunked path for large files ---
+        print(f"[INFO] Audio file is {len(audio_bytes) / 1024 / 1024:.1f} MB — splitting into chunks.")
+        source_tmp_path = None
+        chunk_tmp_paths = []
         try:
-            with open(tmp_path, "rb") as f:
-                transcript = client.audio.transcriptions.create(
+            # Write full audio to disk so pydub can read it
+            source_tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
+            source_tmp_path = source_tmp.name
+            source_tmp.write(audio_bytes)
+            source_tmp.close()
+
+            audio = AudioSegment.from_file(source_tmp_path)
+            total_ms = len(audio)
+            num_chunks = max(1, -(-total_ms // CHUNK_DURATION_MS))  # ceiling division
+            chunk_ms = total_ms / num_chunks
+
+            transcripts = []
+            for i in range(num_chunks):
+                start_ms = int(i * chunk_ms)
+                end_ms = int((i + 1) * chunk_ms) if i < num_chunks - 1 else total_ms
+                chunk = audio[start_ms:end_ms]
+
+                chunk_tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
+                chunk_tmp_path = chunk_tmp.name
+                chunk_tmp_paths.append(chunk_tmp_path)
+                chunk.export(chunk_tmp_path, format=suffix.lstrip("."))
+                chunk_tmp.seek(0)
+
+                result = client.audio.transcriptions.create(
                     model="whisper-1",
-                    file=f,
-                    # No language set — Whisper auto-detects (handles Norwegian fine)
+                    file=chunk_tmp,
                 )
-            return transcript.text.strip()
+                chunk_tmp.close()
+                transcripts.append(result.text.strip())
+
+            return " ".join(transcripts).strip()
+
         finally:
-            os.unlink(tmp_path)
+            if source_tmp_path is not None:
+                os.unlink(source_tmp_path)
+            for p in chunk_tmp_paths:
+                os.unlink(p)
+
     except Exception as e:
         print(f"[ERROR] Whisper transcription failed: {e}")
         raise
