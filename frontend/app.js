@@ -835,7 +835,7 @@ const ResearchDeskApp = {
     if (task.incomplete) {
       const pill = document.createElement('span');
       pill.className = 'tag-pill tag-incomplete';
-      pill.textContent = `⚠ missing: ${task.missingFields.join(', ')}`;
+      pill.textContent = `⚠ missing: ${(task.missingFields || []).join(', ')}`;
       tags.appendChild(pill);
     }
     if (tags.children.length) body.appendChild(tags);
@@ -876,7 +876,7 @@ const ResearchDeskApp = {
     if (task.incomplete) {
       const pill = document.createElement('span');
       pill.className = 'tag-pill tag-incomplete';
-      pill.textContent = `⚠ missing: ${task.missingFields.join(', ')}`;
+      pill.textContent = `⚠ missing: ${(task.missingFields || []).join(', ')}`;
       tags.appendChild(pill);
     }
     if (tags.children.length) card.appendChild(tags);
