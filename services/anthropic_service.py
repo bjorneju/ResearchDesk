@@ -160,6 +160,26 @@ def chat(messages: list[dict], context: dict, _system_override: str | None = Non
         return f"Error generating response: {exc}"
 
 
+def generate_briefing_addendum(briefing: str, user_response: str) -> str:
+    """Generate a short follow-up addendum from a researcher's response to the briefing."""
+    system_prompt = load_skill("briefing_followup", {
+        "CURRENT_DATE":  date.today().strftime("%A %d %B %Y"),
+        "BRIEFING":      briefing,
+        "USER_RESPONSE": user_response,
+    })
+    try:
+        response = _client().messages.create(
+            model=_MODEL,
+            max_tokens=400,
+            system=system_prompt,
+            messages=[{"role": "user", "content": "Please produce the addendum."}],
+        )
+        return response.content[0].text.strip()
+    except Exception as exc:
+        logger.error("generate_briefing_addendum failed: %s", exc)
+        return f"Error generating addendum: {exc}"
+
+
 def generate_schedule(
     tasks: str,
     calendar_today: str,

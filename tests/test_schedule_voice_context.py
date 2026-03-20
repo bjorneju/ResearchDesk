@@ -128,14 +128,9 @@ def test_briefing_followup_skill_exists():
 # POST /api/briefing/followup endpoint
 # ---------------------------------------------------------------------------
 
-@patch("services.anthropic_service.load_skill", return_value="rendered prompt")
-@patch("services.anthropic_service._client")
-def test_followup_endpoint_returns_addendum(mock_client, mock_load_skill):
+@patch("routers.chat.generate_briefing_addendum", return_value="- Focus on writing today\n- Drop the admin task")
+def test_followup_endpoint_returns_addendum(mock_addendum):
     """POST /api/briefing/followup returns {"addendum": str}."""
-    mock_resp = MagicMock()
-    mock_resp.content = [MagicMock(text="- Focus on writing today\n- Drop the admin task")]
-    mock_client.return_value.messages.create.return_value = mock_resp
-
     from fastapi.testclient import TestClient
     from main import app
     client = TestClient(app)
@@ -148,3 +143,6 @@ def test_followup_endpoint_returns_addendum(mock_client, mock_load_skill):
     assert "addendum" in body
     assert isinstance(body["addendum"], str)
     assert len(body["addendum"]) > 0
+    mock_addendum.assert_called_once_with(
+        "Today's briefing text...", "I want to prioritise writing."
+    )

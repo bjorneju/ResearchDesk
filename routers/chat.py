@@ -13,6 +13,7 @@ from services.anthropic_service import (
     update_task_list,
     generate_project_brief,
     suggest_task_fields,
+    generate_briefing_addendum,
 )
 from services.voice_service import get_voice_logs_since_last_briefing
 from services.eod_service import (
@@ -93,13 +94,8 @@ async def briefing_regenerate():
 
 
 # ---------------------------------------------------------------------------
-# POST /api/chat
+# POST /api/briefing/followup
 # ---------------------------------------------------------------------------
-
-class ChatBody(BaseModel):
-    messages: list[dict]
-    system_context_override: str | None = None
-
 
 class FollowupRequest(BaseModel):
     briefing: str
@@ -110,22 +106,20 @@ class FollowupRequest(BaseModel):
 async def briefing_followup(req: FollowupRequest):
     """Generate a short addendum from a researcher follow-up response."""
     try:
-        from services.anthropic_service import load_skill, _client, _MODEL
-        system_prompt = load_skill("briefing_followup", {
-            "CURRENT_DATE":  datetime.date.today().strftime("%A %d %B %Y"),
-            "BRIEFING":      req.briefing,
-            "USER_RESPONSE": req.user_response,
-        })
-        response = _client().messages.create(
-            model=_MODEL,
-            max_tokens=400,
-            system=system_prompt,
-            messages=[{"role": "user", "content": "Please produce the addendum."}],
-        )
-        return {"addendum": response.content[0].text.strip()}
+        addendum = generate_briefing_addendum(req.briefing, req.user_response)
+        return {"addendum": addendum}
     except Exception as exc:
         logger.error("briefing_followup failed: %s", exc)
         return JSONResponse(status_code=500, content={"error": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# POST /api/chat
+# ---------------------------------------------------------------------------
+
+class ChatBody(BaseModel):
+    messages: list[dict]
+    system_context_override: str | None = None
 
 
 @router.post("/api/chat")
