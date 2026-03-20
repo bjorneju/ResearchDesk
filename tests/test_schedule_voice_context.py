@@ -3,6 +3,10 @@ Tests for voice-context wiring in generate_schedule() and the briefing pipeline.
 """
 from unittest.mock import patch, MagicMock
 
+# Import modules to ensure they're available for patching
+import routers.chat
+import routers.briefing
+
 
 # ---------------------------------------------------------------------------
 # generate_schedule() — signature and substitution
@@ -52,32 +56,54 @@ def test_generate_schedule_defaults_empty(mock_load_skill, mock_client):
 # Call-site wiring — both routers must pass the new kwargs
 # ---------------------------------------------------------------------------
 
-def test_briefing_pipeline_passes_voice_context_to_schedule():
-    """_run_briefing_pipeline() in chat.py passes morning_intake and voice_notes to generate_schedule()."""
-    import re
-    from pathlib import Path
+@patch("routers.chat.get_voice_logs_since_last_briefing", return_value="voice log content")
+@patch("routers.chat.generate_schedule", return_value="| 09:30 | Morning start |")
+@patch("routers.chat.generate_morning_briefing", return_value="Briefing text\n\n---\n**Follow-up:** Test?")
+@patch("routers.chat.build_morning_context", return_value={
+    "tasks": "- Task A",
+    "calendar_today": "10:00 Meeting",
+    "morning_intake": "High energy today.",
+    "token_estimate": 100,
+})
+@patch("routers.chat.save_briefing_cache")
+def test_briefing_pipeline_passes_voice_context_to_schedule(
+    mock_cache, mock_context, mock_briefing, mock_schedule, mock_voice
+):
+    """_run_briefing_pipeline() passes morning_intake and voice_notes to generate_schedule()."""
+    routers.chat._run_briefing_pipeline()
 
-    # Read chat.py and verify the generate_schedule call includes voice_notes parameter
-    chat_path = Path("routers/chat.py")
-    content = chat_path.read_text()
-
-    # Find the _run_briefing_pipeline function and check it calls generate_schedule with voice_notes
-    pattern = r"def _run_briefing_pipeline\(\).*?schedule = generate_schedule\(.*?morning_intake=context\.get\(.*?\),.*?voice_notes=get_voice_logs_since_last_briefing\(\)"
-    match = re.search(pattern, content, re.DOTALL)
-    assert match, "chat.py _run_briefing_pipeline does not call generate_schedule with voice_notes parameter"
+    mock_schedule.assert_called_once_with(
+        tasks="- Task A",
+        calendar_today="10:00 Meeting",
+        morning_intake="High energy today.",
+        voice_notes="voice log content",
+    )
 
 
-def test_briefing_morning_cache_miss_passes_voice_context():
-    """briefing.py cache-miss path passes morning_intake and voice_notes to generate_schedule()."""
-    import re
-    from pathlib import Path
+@patch("services.voice_service.get_voice_logs_since_last_briefing", return_value="voice log content")
+@patch("services.anthropic_service.generate_schedule", return_value="| 09:30 | Morning start |")
+@patch("services.anthropic_service.generate_morning_briefing", return_value="Briefing text\n\n---\n**Follow-up:** Test?")
+@patch("routers.briefing.build_morning_context", return_value={
+    "tasks": "- Task A",
+    "calendar_today": "10:00 Meeting",
+    "morning_intake": "High energy today.",
+    "token_estimate": 100,
+})
+@patch("routers.briefing.save_briefing_cache")
+@patch("routers.briefing.load_cached_briefing", return_value=None)
+def test_briefing_morning_cache_miss_passes_voice_context(
+    mock_load_cache, mock_save_cache, mock_context, mock_briefing, mock_schedule, mock_voice
+):
+    """briefing.py cache-miss path also passes morning_intake and voice_notes to generate_schedule()."""
+    from fastapi.testclient import TestClient
+    from main import app
+    client = TestClient(app)
+    resp = client.get("/api/briefing/morning")
+    assert resp.status_code == 200
 
-    # Read briefing.py and verify the cache-miss path calls generate_schedule with voice_notes
-    briefing_path = Path("routers/briefing.py")
-    content = briefing_path.read_text()
-
-    # Find the cache-miss section and check generate_schedule call includes voice_notes
-    # This should be in the section after "if cached:" check
-    pattern = r"# Cache miss.*?schedule = generate_schedule\(.*?morning_intake=context\.get\(.*?\),.*?voice_notes=get_voice_logs_since_last_briefing\(\)"
-    match = re.search(pattern, content, re.DOTALL)
-    assert match, "briefing.py cache-miss path does not call generate_schedule with voice_notes parameter"
+    mock_schedule.assert_called_once_with(
+        tasks="- Task A",
+        calendar_today="10:00 Meeting",
+        morning_intake="High energy today.",
+        voice_notes="voice log content",
+    )
