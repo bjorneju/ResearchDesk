@@ -107,3 +107,18 @@ def test_briefing_morning_cache_miss_passes_voice_context(
         morning_intake="High energy today.",
         voice_notes="voice log content",
     )
+
+
+# ---------------------------------------------------------------------------
+# briefing_followup.md skill exists with correct placeholders
+# ---------------------------------------------------------------------------
+
+def test_briefing_followup_skill_exists():
+    """briefing_followup.md exists and contains all three required placeholders."""
+    from pathlib import Path
+    skill_path = Path("context/skills/briefing_followup.md")
+    assert skill_path.exists(), "context/skills/briefing_followup.md not found"
+    content = skill_path.read_text(encoding="utf-8")
+    assert "{{CURRENT_DATE}}" in content
+    assert "{{BRIEFING}}" in content
+    assert "{{USER_RESPONSE}}" in content
