@@ -261,17 +261,17 @@ Return ONLY a raw JSON object (no markdown fences, no explanation) with these ex
 
 For already-provided fields, return null. For missing fields, return your best suggestion."""
 
+    response = _client().messages.create(
+        model=_MODEL,
+        max_tokens=200,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    raw = response.content[0].text.strip()
+    # Strip markdown fences if Claude ignores the instruction
+    if raw.startswith("```"):
+        raw = re.sub(r"^```[a-z]*\n?", "", raw)
+        raw = re.sub(r"\n?```$", "", raw)
     try:
-        response = _client().messages.create(
-            model=_MODEL,
-            max_tokens=200,
-            messages=[{"role": "user", "content": prompt}],
-        )
-        raw = response.content[0].text.strip()
-        # Strip markdown fences if Claude ignores the instruction
-        if raw.startswith("```"):
-            raw = re.sub(r"^```[a-z]*\n?", "", raw)
-            raw = re.sub(r"\n?```$", "", raw)
         return json.loads(raw)
-    except Exception as exc:
-        raise ValueError(f"suggest_task_fields: failed to parse Claude response: {exc}") from exc
+    except (ValueError, json.JSONDecodeError) as exc:
+        raise ValueError(f"suggest_task_fields: unparseable response: {raw!r}") from exc
