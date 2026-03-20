@@ -168,11 +168,14 @@ async def morning_briefing():
 
         # Cache miss — run full generation pipeline
         from services.anthropic_service import generate_morning_briefing, generate_schedule
+        from services.voice_service import get_voice_logs_since_last_briefing
         context = build_morning_context()
         briefing = generate_morning_briefing(context)
         schedule = generate_schedule(
             tasks=context.get("tasks", "(none)"),
             calendar_today=context.get("calendar_today", "(none)"),
+            morning_intake=context.get("morning_intake", ""),
+            voice_notes=get_voice_logs_since_last_briefing(),
         )
         try:
             save_briefing_cache(today, {

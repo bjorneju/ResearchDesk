@@ -300,6 +300,20 @@ const ResearchDeskApp = {
 
     // Render all panels
     this._renderBriefPanel();
+
+    // Show follow-up question if present
+    const rawBriefing = data.briefing || '';
+    const followupQ = this._extractFollowup(rawBriefing);
+    if (followupQ) {
+      // Reset state: hide addendum, clear input
+      document.getElementById('briefing-addendum')?.classList.add('hidden');
+      const inp = document.getElementById('followup-input');
+      if (inp) inp.value = '';
+      this._showFollowup(followupQ, rawBriefing);
+    } else {
+      document.getElementById('briefing-followup')?.classList.add('hidden');
+    }
+
     this._renderScheduleGrid();
     this._renderAllPanel();
 
@@ -309,6 +323,62 @@ const ResearchDeskApp = {
     if (data.context_health?.token_estimate != null) {
       this._appendContextHealth(data.context_health.token_estimate);
     }
+  },
+
+  _extractFollowup(briefingText) {
+    // Extract the Follow-up block from the raw briefing text.
+    // The block is delimited by: ---\n**Follow-up:** <question>
+    const match = briefingText.match(/---\r?\n\*\*Follow-up:\*\* (.+)/);
+    return match ? match[1].trim() : null;
+  },
+
+  _showFollowup(question, rawBriefing) {
+    const container = document.getElementById('briefing-followup');
+    const qEl       = document.getElementById('followup-question');
+    const errEl     = document.getElementById('followup-error');
+    if (!container || !qEl) return;
+
+    // Clone-and-replace button to drop any stale listeners from a previous render
+    const oldBtn = document.getElementById('followup-submit');
+    const submitBtn = oldBtn.cloneNode(true);
+    oldBtn.replaceWith(submitBtn);
+
+    qEl.textContent = question;
+    container.classList.remove('hidden');
+
+    submitBtn.addEventListener('click', async () => {
+      const userResponse = document.getElementById('followup-input').value.trim();
+      if (!userResponse) return;
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Adding…';
+      errEl.classList.add('hidden');
+
+      try {
+        const data = await this._fetch('/api/briefing/followup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ briefing: rawBriefing, user_response: userResponse }),
+        });
+        if (data.error) throw new Error(data.error);
+
+        // Render addendum
+        const addendumEl = document.getElementById('briefing-addendum');
+        const contentEl  = document.getElementById('addendum-content');
+        if (addendumEl && contentEl) {
+          contentEl.innerHTML = marked.parse(data.addendum || '');
+          addendumEl.classList.remove('hidden');
+        }
+
+        // Hide the input after successful submission
+        container.classList.add('hidden');
+      } catch (err) {
+        errEl.textContent = `Could not add context: ${err.message}`;
+        errEl.classList.remove('hidden');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Add context';
+      }
+    }, { once: true });
   },
 
   // Parse briefing markdown into sections

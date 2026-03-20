@@ -13,7 +13,9 @@ from services.anthropic_service import (
     update_task_list,
     generate_project_brief,
     suggest_task_fields,
+    generate_briefing_addendum,
 )
+from services.voice_service import get_voice_logs_since_last_briefing
 from services.eod_service import (
     generate_daily_summary,
     extract_project_updates,
@@ -49,6 +51,8 @@ def _run_briefing_pipeline() -> dict:
     schedule = generate_schedule(
         tasks=context.get("tasks", "(none)"),
         calendar_today=context.get("calendar_today", "(none)"),
+        morning_intake=context.get("morning_intake", ""),
+        voice_notes=get_voice_logs_since_last_briefing(),
     )
     try:
         save_briefing_cache(today, {
@@ -86,6 +90,26 @@ async def briefing_regenerate():
         return _run_briefing_pipeline()
     except Exception as exc:
         logger.error("briefing_regenerate failed: %s", exc)
+        return JSONResponse(status_code=500, content={"error": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# POST /api/briefing/followup
+# ---------------------------------------------------------------------------
+
+class FollowupRequest(BaseModel):
+    briefing: str
+    user_response: str
+
+
+@router.post("/api/briefing/followup")
+async def briefing_followup(req: FollowupRequest):
+    """Generate a short addendum from a researcher follow-up response."""
+    try:
+        addendum = generate_briefing_addendum(req.briefing, req.user_response)
+        return {"addendum": addendum}
+    except Exception as exc:
+        logger.error("briefing_followup failed: %s", exc)
         return JSONResponse(status_code=500, content={"error": str(exc)})
 
 
