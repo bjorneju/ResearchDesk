@@ -160,11 +160,18 @@ def chat(messages: list[dict], context: dict, _system_override: str | None = Non
         return f"Error generating response: {exc}"
 
 
-def generate_schedule(tasks: str, calendar_today: str) -> str:
+def generate_schedule(
+    tasks: str,
+    calendar_today: str,
+    morning_intake: str = "",
+    voice_notes: str = "",
+) -> str:
     system_prompt = load_skill("schedule", {
         "CURRENT_DATE":   date.today().strftime("%A %d %B %Y"),
         "TASK_LIST":      tasks,
         "CALENDAR_TODAY": calendar_today,
+        "MORNING_INTAKE": morning_intake,
+        "VOICE_NOTES":    voice_notes,
     })
     try:
         response = _client().messages.create(
