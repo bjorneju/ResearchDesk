@@ -41,34 +41,37 @@ transcribe_audio(audio_bytes, filename)
   ├── len(audio_bytes) <= WHISPER_MAX_BYTES
   │     → existing single-call path (no changes)
   └── len(audio_bytes) > WHISPER_MAX_BYTES
-        source_tmp = None
-        chunk_tmps = []
+        source_tmp_path = None
+        chunk_tmp_paths = []
         try:
-          1. Write full audio to source_tmp (NamedTemporaryFile, same suffix)
-          2. Load with pydub.AudioSegment.from_file(source_tmp)
-          3. Split into slices of CHUNK_DURATION_MS
-             (last chunk is whatever remains — may be shorter)
-          4. For each slice:
-               a. Export to a new chunk_tmp (same suffix)
-               b. append chunk_tmp to chunk_tmps
-               c. Open chunk_tmp and call Whisper
-               d. Collect transcript string
+          1. Write full audio to source_tmp (NamedTemporaryFile, same suffix); close it
+          2. Load with AudioSegment.from_file(source_tmp_path)
+          3. num_chunks = ceil(total_ms / CHUNK_DURATION_MS)  — equal-distribution
+             chunk_ms  = total_ms / num_chunks
+          4. For each chunk i in range(num_chunks):
+               a. slice audio[i*chunk_ms : (i+1)*chunk_ms]  (last slice ends at total_ms)
+               b. Create chunk_tmp (NamedTemporaryFile); append path to chunk_tmp_paths
+               c. Export slice to chunk_tmp_path; seek(0); call Whisper with the handle
+               d. Collect transcript string; close chunk_tmp
           5. Return " ".join(transcripts).strip()
         finally:
-          - delete source_tmp if it was created
-          - delete each path in chunk_tmps
+          - if source_tmp_path is not None: os.unlink(source_tmp_path)
+          - for each path in chunk_tmp_paths: os.unlink(path)
 ```
 
-The source temp file and all chunk temp files are tracked in separate variables and
-deleted unconditionally in the same `finally` block. This mirrors the pattern in the
-existing single-call path.
+All chunks are equal-duration (not fixed-width with a shorter tail), producing uniform
+chunk sizes and the same maximum chunk count as fixed-width slicing.
+
+The source temp file and all chunk temp files are tracked before any operation that
+could raise, and deleted unconditionally in the `finally` block regardless of success
+or failure.
 
 ### Import placement
 
-`pydub` is imported at the top of `transcribe_audio()` (function scope, inside the
-existing `try:`), consistent with how `openai` is already imported in that function.
-If pydub is not installed, an `ImportError` is raised when any transcription is
-attempted — the same early-failure behaviour as the existing OpenAI import.
+`pydub` (`AudioSegment`) and `openai` (`OpenAI`) are imported at **module level**, not
+inside the function. This ensures an `ImportError` is surfaced immediately when
+`services/voice_service.py` is first imported — consistent startup behaviour, and
+required for test patching via `@patch("services.voice_service.AudioSegment")`.
 
 ### Error handling
 
@@ -90,6 +93,7 @@ codec layer for all compressed formats.
 Add to `requirements.txt`:
 ```
 pydub==0.25.1
+audioop-lts==0.2.2   # Python 3.13 compatibility — stdlib audioop was removed
 ```
 
 ### System
@@ -112,7 +116,7 @@ no real Whisper calls. pydub is mocked where needed to avoid requiring ffmpeg in
 | Test | What it verifies |
 |------|-----------------|
 | `test_small_file_single_call` | File ≤ 24 MB → Whisper called once, result returned as-is |
-| `test_large_file_chunks_joined` | File > 24 MB → Whisper called N times, transcripts joined with `" "` |
+| `test_large_file_transcripts_joined` | File > 24 MB → Whisper called N times, transcripts joined with `" "` |
 | `test_chunk_count_correct` | 30-min audio at CHUNK_DURATION_MS=10min → exactly 3 Whisper calls |
 | `test_temp_files_cleaned_up_on_success` | Source tmp + all chunk tmps deleted after successful transcription |
 | `test_temp_files_cleaned_up_on_error` | Source tmp + all chunk tmps deleted even when a chunk raises |
