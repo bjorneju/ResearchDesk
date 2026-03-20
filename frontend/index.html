@@ -7,14 +7,277 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div id="app">
-    <header>
-      <h1>ResearchDesk</h1>
-    </header>
-    <main>
-      <p>Loading...</p>
-    </main>
+
+  <!-- Auth banner -->
+  <div id="auth-banner" class="auth-banner hidden" role="alert">
+    <span>Google account not connected — calendar and email context unavailable.</span>
+    <a href="/auth/google/start" class="auth-banner-link">Connect Google Account →</a>
   </div>
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="wordmark">ResearchDesk</span>
+      <span id="today-date" class="date-display"></span>
+    </div>
+    <div class="topbar-right">
+      <div id="status-bar" class="status-bar" role="status" aria-live="polite"></div>
+      <span id="token-pill" class="token-pill hidden"></span>
+      <button id="btn-settings" class="btn btn-ghost btn-sm"
+              aria-expanded="false" aria-controls="settings-panel"
+              title="Settings &amp; system health">⚙</button>
+      <button id="btn-chat" class="btn btn-ghost btn-sm btn-chat-toggle" aria-label="Open chat">
+        <span class="chat-indicator-dot"></span>Chat
+      </button>
+      <button id="btn-generate" class="btn btn-primary btn-sm" aria-label="Generate briefing">
+        Generate Briefing
+      </button>
+    </div>
+  </header>
+
+  <!-- Settings panel (collapsible) -->
+  <div id="settings-panel" class="settings-panel hidden" aria-label="Settings">
+    <div class="settings-grid">
+      <section class="settings-section">
+        <h3 class="settings-section-title">System Health</h3>
+        <div id="settings-health" class="settings-health-list">
+          <span class="settings-loading">Loading…</span>
+        </div>
+        <div class="settings-actions-row">
+          <a href="/auth/google/start" class="btn btn-ghost btn-sm">Reconnect Google</a>
+        </div>
+      </section>
+      <section class="settings-section">
+        <h3 class="settings-section-title">Context Layers</h3>
+        <div id="settings-context" class="settings-context-list">
+          <span class="settings-loading">Loading…</span>
+        </div>
+      </section>
+      <section class="settings-section">
+        <h3 class="settings-section-title">Open Folders</h3>
+        <div class="settings-actions-row">
+          <button class="btn btn-ghost btn-sm" onclick="ResearchDeskApp.openFolder('memory')">memory/</button>
+          <button class="btn btn-ghost btn-sm" onclick="ResearchDeskApp.openFolder('projects')">projects/</button>
+          <button class="btn btn-ghost btn-sm" onclick="ResearchDeskApp.openFolder('tasks')">tasks/</button>
+        </div>
+        <div id="settings-folder-msg" class="settings-folder-msg hidden"></div>
+      </section>
+      <section class="settings-section settings-section-projects">
+        <h3 class="settings-section-title">Projects</h3>
+        <div id="settings-projects-list">
+          <span class="settings-loading">Loading…</span>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Briefing loading/error (full-width, below settings) -->
+  <div id="briefing-loading" class="briefing-loading-bar hidden" aria-live="polite">
+    <div class="spinner" aria-hidden="true"></div>
+    <span>Assembling your brief…</span>
+  </div>
+  <div id="briefing-error" class="briefing-error-bar hidden" role="alert"></div>
+
+  <!-- Tab bar -->
+  <nav class="tabbar" role="tablist" aria-label="View">
+    <button class="tab-btn" data-tab="brief" role="tab" aria-selected="false">Brief</button>
+    <button class="tab-btn" data-tab="schedule" role="tab" aria-selected="false">Schedule</button>
+    <button class="tab-btn" data-tab="tasks" role="tab" aria-selected="false">Tasks</button>
+    <button class="tab-btn active" data-tab="all" role="tab" aria-selected="true">All</button>
+  </nav>
+
+  <!-- Main area -->
+  <div class="main-area" id="main-area">
+
+    <!-- ── Brief panel ── -->
+    <div id="panel-brief" class="view-panel view-brief hidden" role="tabpanel">
+      <div class="brief-scrollable">
+
+        <div class="brief-card" id="card-quick-status" role="button" tabindex="0"
+             aria-label="Edit quick status">
+          <div class="brief-card-label">Quick Status</div>
+          <div class="brief-card-content prose" id="brief-quick-status">
+            <span class="empty-state">Generate a briefing to see today's status.</span>
+          </div>
+        </div>
+
+        <div class="brief-card brief-card-focus" id="card-focus" role="button" tabindex="0"
+             aria-label="Edit recommended focus">
+          <div class="brief-card-label">Recommended Focus</div>
+          <div class="brief-card-content" id="brief-focus">
+            <span class="empty-state">—</span>
+          </div>
+        </div>
+
+        <div class="brief-card" id="card-urgent">
+          <div class="brief-card-label">Urgent Items</div>
+          <div id="brief-urgent-list" class="urgent-list">
+            <span class="empty-state">No urgent items.</span>
+          </div>
+        </div>
+
+        <div class="brief-goals-row">
+          <div class="brief-card brief-card-goal" id="card-goal-week" role="button" tabindex="0"
+               aria-label="Edit this week's goals">
+            <div class="brief-card-label">This Week's Goals</div>
+            <div class="brief-card-content prose" id="brief-goal-week">
+              <span class="empty-state">—</span>
+            </div>
+          </div>
+          <div class="brief-card brief-card-goal" id="card-goal-longterm" role="button" tabindex="0"
+               aria-label="Edit long-term goals">
+            <div class="brief-card-label">Long-term Goals</div>
+            <div class="brief-card-content prose" id="brief-goal-longterm">
+              <span class="empty-state">—</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+      <div class="brief-footer">
+        <button id="btn-end-day" class="btn btn-end-day" aria-label="End day and save summary">
+          End Day
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Schedule panel ── -->
+    <div id="panel-schedule" class="view-panel view-schedule hidden" role="tabpanel">
+      <div class="schedule-wrapper">
+        <div class="week-grid" id="week-grid"><!-- populated by JS --></div>
+        <div id="now-line" class="now-line" style="display:none"></div>
+      </div>
+      <div class="schedule-legend">
+        <span class="legend-item legend-focus">Deep focus</span>
+        <span class="legend-item legend-work">Work</span>
+        <span class="legend-item legend-meeting">Meeting</span>
+        <span class="legend-item legend-break">Break</span>
+        <span class="legend-item legend-past">Past day</span>
+      </div>
+    </div>
+
+    <!-- ── Tasks panel ── -->
+    <div id="panel-tasks" class="view-panel view-tasks hidden" role="tabpanel">
+      <div class="tasks-layout">
+        <div class="tasks-by-priority">
+          <div class="panel-col-header">By Priority</div>
+          <div class="swimlane">
+            <div class="swimlane-label swimlane-urgent">Urgent</div>
+            <div class="swimlane-cards" id="cards-urgent"></div>
+          </div>
+          <div class="swimlane">
+            <div class="swimlane-label swimlane-week">This week</div>
+            <div class="swimlane-cards" id="cards-week"></div>
+          </div>
+          <div class="swimlane">
+            <div class="swimlane-label swimlane-month">This month</div>
+            <div class="swimlane-cards" id="cards-month"></div>
+          </div>
+          <div class="add-task-footer">
+            <button id="btn-add-task" class="btn btn-ghost btn-sm btn-add-task-single">+ Add Task</button>
+            <button id="btn-review-tasks" class="btn btn-ghost btn-sm">Review tasks</button>
+          </div>
+        </div>
+        <div class="tasks-by-status">
+          <div class="panel-col-header">By Status</div>
+          <div class="kanban-board">
+            <div class="kanban-col">
+              <div class="kanban-col-header">To do</div>
+              <div class="kanban-cards" id="kcards-todo"></div>
+            </div>
+            <div class="kanban-col">
+              <div class="kanban-col-header">In progress</div>
+              <div class="kanban-cards" id="kcards-inprogress"></div>
+            </div>
+            <div class="kanban-col">
+              <div class="kanban-col-header">Done</div>
+              <div class="kanban-cards" id="kcards-done"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── All panel ── -->
+    <div id="panel-all" class="view-panel view-all" role="tabpanel">
+      <div class="all-layout">
+        <div class="all-col">
+          <div class="panel-col-header">Brief</div>
+          <div id="all-brief-content" class="all-brief-inner prose">
+            <span class="empty-state">Generate a briefing to see a summary.</span>
+          </div>
+        </div>
+        <div class="all-col">
+          <div class="panel-col-header">Today's Schedule</div>
+          <div id="all-timeline" class="day-timeline"></div>
+        </div>
+        <div class="all-col">
+          <div class="panel-col-header">Tasks</div>
+          <div id="all-tasks-content" class="swimlanes-compact"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Side edit panel ── -->
+    <div id="side-panel" class="side-panel" aria-label="Edit" aria-hidden="true">
+      <div class="side-panel-header">
+        <span id="side-panel-title" class="side-panel-title">Edit</span>
+        <button id="btn-side-close" class="btn-icon-close" aria-label="Close">×</button>
+      </div>
+      <div id="side-panel-body" class="side-panel-body"></div>
+    </div>
+
+  </div><!-- end main-area -->
+
+  <!-- Chat drawer -->
+  <div id="chat-drawer" class="chat-drawer" aria-label="Chat" aria-hidden="true">
+    <div class="chat-drawer-header">
+      <h2 class="chat-drawer-title">Chat</h2>
+      <button id="btn-chat-close" class="btn-icon-close" aria-label="Close chat">×</button>
+    </div>
+    <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-label="Conversation"></div>
+    <div class="chat-input-area">
+      <div id="chat-error" class="inline-error hidden" role="alert"></div>
+      <div class="chat-input-row">
+        <textarea
+          id="chat-input"
+          class="chat-textarea"
+          placeholder="Ask anything… (Shift+Enter for new line)"
+          rows="2"
+          aria-label="Chat message"
+        ></textarea>
+        <button id="btn-send" class="btn btn-primary btn-send" aria-label="Send message">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EOD Modal -->
+  <div id="eod-modal" class="eod-modal hidden" role="dialog" aria-modal="true" aria-labelledby="eod-modal-title">
+    <div class="eod-modal-backdrop"></div>
+    <div class="eod-modal-box">
+      <h2 id="eod-modal-title" class="section-label">Day Summary Saved</h2>
+      <div id="eod-modal-loading" class="loading-state hidden">
+        <div class="spinner" aria-hidden="true"></div>
+        <span>Saving your day…</span>
+      </div>
+      <div id="eod-modal-content" class="hidden">
+        <div class="eod-section">
+          <h3 class="eod-section-title">Daily Log</h3>
+          <div id="eod-log-entry" class="prose eod-prose"></div>
+        </div>
+        <div class="eod-section">
+          <h3 class="eod-section-title">Task Updates</h3>
+          <div id="eod-task-updates" class="prose eod-prose"></div>
+        </div>
+      </div>
+      <div id="eod-modal-error" class="inline-error hidden" role="alert"></div>
+      <div class="eod-modal-actions">
+        <button id="btn-eod-close" class="btn btn-primary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked@9/marked.min.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

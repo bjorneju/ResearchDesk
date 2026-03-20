@@ -129,6 +129,9 @@ const ResearchDeskApp = {
     document.getElementById('btn-add-task')
       ?.addEventListener('click', () => this._openAddTaskPanel());
 
+    document.getElementById('btn-review-tasks')
+      ?.addEventListener('click', () => this.openSidePanel('review', {}));
+
     // End Day
     document.getElementById('btn-end-day')
       .addEventListener('click', () => this.endDay());
@@ -586,12 +589,9 @@ const ResearchDeskApp = {
         el.className = `sched-block type-${block.type}`;
         el.style.gridColumn = String(col);
         el.style.gridRow    = `${startRow} / span ${span}`;
-        const subtypeLabel = block.type === 'break' && block.subtype
-          ? `<div class="sched-block-subtype">${this._esc(block.subtype)}</div>` : '';
         el.innerHTML = `
           <div class="sched-block-title">${this._esc(block.title)}</div>
           <div class="sched-block-time">${this._esc(block.start)}–${this._esc(block.end)}</div>
-          ${subtypeLabel}
           ${matchedTask?.project ? `<div class="sched-block-task-tag" style="background:${this._projectColor(matchedTask.project)}">${this._esc(matchedTask.project)}</div>` : ''}`;
         if (block.type === 'break') {
           el.addEventListener('click', e => this.openBreakAction(e, block, todayStr));
@@ -732,6 +732,14 @@ const ResearchDeskApp = {
     this.renderTaskSwimlanes();
     this.renderKanban();
     this._renderCompactSwimlanes();
+    this._updateReviewBadge();
+  },
+
+  _updateReviewBadge() {
+    const count = this.state.tasks.filter(t => t.incomplete).length;
+    const btn = document.getElementById('btn-review-tasks');
+    if (!btn) return;
+    btn.textContent = count > 0 ? `Review tasks (${count})` : 'Review tasks';
   },
 
   renderTaskSwimlanes() {
@@ -1049,6 +1057,65 @@ const ResearchDeskApp = {
     const panel = document.getElementById('side-panel');
     panel?.classList.remove('open');
     panel?.setAttribute('aria-hidden', 'true');
+  },
+
+  // Break blocks open a small inline popover with extend/skip actions only.
+  openBreakAction(evt, block, dateStr) {
+    this.closeBreakAction();
+    const popover = document.createElement('div');
+    popover.id = 'break-action-popover';
+    popover.className = 'break-action-popover';
+    popover.innerHTML = `
+      <div class="break-action-title">${this._esc(block.title)}</div>
+      <div class="break-action-time">${this._esc(block.start)}–${this._esc(block.end)}${block.notes ? ' · ' + this._esc(block.notes) : ''}</div>
+      <div class="break-action-btns">
+        <button class="btn btn-sm btn-primary" id="break-extend">Extend +15 min</button>
+        <button class="btn btn-sm btn-ghost" id="break-skip">Skip</button>
+      </div>`;
+    document.body.appendChild(popover);
+    const x = Math.min(evt.clientX, window.innerWidth - 210);
+    const y = Math.min(evt.clientY + 8, window.innerHeight - 120);
+    popover.style.left = `${x}px`;
+    popover.style.top  = `${y}px`;
+
+    document.getElementById('break-extend').addEventListener('click', () => {
+      const idx = this.state.scheduleData[dateStr]?.findIndex(b => b.id === block.id) ?? -1;
+      if (idx >= 0) {
+        const b = this.state.scheduleData[dateStr][idx];
+        const newEndMin = b.endH * 60 + b.endM + 15;
+        const newEndH = Math.min(17, Math.floor(newEndMin / 60));
+        const newEndM = newEndMin % 60;
+        this.state.scheduleData[dateStr][idx] = {
+          ...b,
+          end: `${String(newEndH).padStart(2,'0')}:${String(newEndM).padStart(2,'0')}`,
+          endH: newEndH, endM: newEndM,
+        };
+        this._saveState();
+        this._renderScheduleGrid();
+        this._renderAllPanel();
+      }
+      this.closeBreakAction();
+    });
+
+    document.getElementById('break-skip').addEventListener('click', () => {
+      const blocks = this.state.scheduleData[dateStr];
+      if (blocks) {
+        this.state.scheduleData[dateStr] = blocks.filter(b => b.id !== block.id);
+        this._saveState();
+        this._renderScheduleGrid();
+        this._renderAllPanel();
+      }
+      this.closeBreakAction();
+    });
+
+    const dismiss = e => {
+      if (!popover.contains(e.target)) { this.closeBreakAction(); document.removeEventListener('click', dismiss); }
+    };
+    setTimeout(() => document.addEventListener('click', dismiss), 0);
+  },
+
+  closeBreakAction() {
+    document.getElementById('break-action-popover')?.remove();
   },
 
   _renderSidePanelTask(container, task, autoSuggest = false) {
