@@ -14,6 +14,7 @@ from services.anthropic_service import (
     generate_project_brief,
     suggest_task_fields,
 )
+from services.voice_service import get_voice_logs_since_last_briefing
 from services.eod_service import (
     generate_daily_summary,
     extract_project_updates,
@@ -49,6 +50,8 @@ def _run_briefing_pipeline() -> dict:
     schedule = generate_schedule(
         tasks=context.get("tasks", "(none)"),
         calendar_today=context.get("calendar_today", "(none)"),
+        morning_intake=context.get("morning_intake", ""),
+        voice_notes=get_voice_logs_since_last_briefing(),
     )
     try:
         save_briefing_cache(today, {

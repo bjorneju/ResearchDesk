@@ -46,3 +46,38 @@ def test_generate_schedule_defaults_empty(mock_load_skill, mock_client):
     subs = mock_load_skill.call_args[0][1]
     assert subs["MORNING_INTAKE"] == ""
     assert subs["VOICE_NOTES"] == ""
+
+
+# ---------------------------------------------------------------------------
+# Call-site wiring — both routers must pass the new kwargs
+# ---------------------------------------------------------------------------
+
+def test_briefing_pipeline_passes_voice_context_to_schedule():
+    """_run_briefing_pipeline() in chat.py passes morning_intake and voice_notes to generate_schedule()."""
+    import re
+    from pathlib import Path
+
+    # Read chat.py and verify the generate_schedule call includes voice_notes parameter
+    chat_path = Path("routers/chat.py")
+    content = chat_path.read_text()
+
+    # Find the _run_briefing_pipeline function and check it calls generate_schedule with voice_notes
+    pattern = r"def _run_briefing_pipeline\(\).*?schedule = generate_schedule\(.*?morning_intake=context\.get\(.*?\),.*?voice_notes=get_voice_logs_since_last_briefing\(\)"
+    match = re.search(pattern, content, re.DOTALL)
+    assert match, "chat.py _run_briefing_pipeline does not call generate_schedule with voice_notes parameter"
+
+
+def test_briefing_morning_cache_miss_passes_voice_context():
+    """briefing.py cache-miss path passes morning_intake and voice_notes to generate_schedule()."""
+    import re
+    from pathlib import Path
+
+    # Read briefing.py and verify the cache-miss path calls generate_schedule with voice_notes
+    briefing_path = Path("routers/briefing.py")
+    content = briefing_path.read_text()
+
+    # Find the cache-miss section and check generate_schedule call includes voice_notes
+    # This should be in the section after "if cached:" check
+    pattern = r"# Cache miss.*?schedule = generate_schedule\(.*?morning_intake=context\.get\(.*?\),.*?voice_notes=get_voice_logs_since_last_briefing\(\)"
+    match = re.search(pattern, content, re.DOTALL)
+    assert match, "briefing.py cache-miss path does not call generate_schedule with voice_notes parameter"
