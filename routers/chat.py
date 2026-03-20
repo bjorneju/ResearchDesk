@@ -101,6 +101,33 @@ class ChatBody(BaseModel):
     system_context_override: str | None = None
 
 
+class FollowupRequest(BaseModel):
+    briefing: str
+    user_response: str
+
+
+@router.post("/api/briefing/followup")
+async def briefing_followup(req: FollowupRequest):
+    """Generate a short addendum from a researcher follow-up response."""
+    try:
+        from services.anthropic_service import load_skill, _client, _MODEL
+        system_prompt = load_skill("briefing_followup", {
+            "CURRENT_DATE":  datetime.date.today().strftime("%A %d %B %Y"),
+            "BRIEFING":      req.briefing,
+            "USER_RESPONSE": req.user_response,
+        })
+        response = _client().messages.create(
+            model=_MODEL,
+            max_tokens=400,
+            system=system_prompt,
+            messages=[{"role": "user", "content": "Please produce the addendum."}],
+        )
+        return {"addendum": response.content[0].text.strip()}
+    except Exception as exc:
+        logger.error("briefing_followup failed: %s", exc)
+        return JSONResponse(status_code=500, content={"error": str(exc)})
+
+
 @router.post("/api/chat")
 async def chat_endpoint(body: ChatBody):
     try:
