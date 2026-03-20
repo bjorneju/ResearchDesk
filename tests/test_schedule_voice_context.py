@@ -1,7 +1,6 @@
 """
 Tests for voice-context wiring in generate_schedule() and the briefing pipeline.
 """
-import pytest
 from unittest.mock import patch, MagicMock
 
 
@@ -26,7 +25,6 @@ def test_generate_schedule_passes_morning_intake(mock_load_skill, mock_client):
         voice_notes="Reminded myself to focus on writing.",
     )
 
-    _, kwargs = mock_load_skill.call_args
     subs = mock_load_skill.call_args[0][1]  # positional: skill_name, substitutions
     assert subs["MORNING_INTAKE"] == "Feeling good, high energy."
     assert subs["VOICE_NOTES"] == "Reminded myself to focus on writing."
