@@ -335,9 +335,13 @@ const ResearchDeskApp = {
   _showFollowup(question, rawBriefing) {
     const container = document.getElementById('briefing-followup');
     const qEl       = document.getElementById('followup-question');
-    const submitBtn = document.getElementById('followup-submit');
     const errEl     = document.getElementById('followup-error');
     if (!container || !qEl) return;
+
+    // Clone-and-replace button to drop any stale listeners from a previous render
+    const oldBtn = document.getElementById('followup-submit');
+    const submitBtn = oldBtn.cloneNode(true);
+    oldBtn.replaceWith(submitBtn);
 
     qEl.textContent = question;
     container.classList.remove('hidden');

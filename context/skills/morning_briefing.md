@@ -109,7 +109,7 @@ Do not list multiple things. Choose one.
 End every briefing with exactly this block — no exceptions, even if the briefing is short:
 
 ---
-**Follow-up:** [One specific, context-driven question about something uncertain, unresolved,
-or worth surfacing from today's briefing. Calibrate it to what would most help the
-researcher start the day well — e.g. a task with unclear scope, a risk they should
-think about, a decision they mentioned. Do not use a generic question like "Anything else?"]
+**Follow-up:** [One specific, context-driven question — ONE sentence, no line breaks.
+Something uncertain, unresolved, or worth surfacing from today's briefing. Calibrate it
+to what would most help the researcher start the day well — e.g. a task with unclear
+scope, a risk to think about, a decision they mentioned. Not a generic question.]

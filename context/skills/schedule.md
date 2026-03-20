@@ -129,6 +129,5 @@ Return a markdown table. No prose before or after the table except the optional 
 | 13:00–14:00 | [Task or calendar event] | |
 | 14:00–14:15 | Physical break — short walk | 15 min |
 | 14:15–15:15 | [Task name] | |
-| 15:15–15:25 | Break — stretch | 10 min |
-| 15:25–16:25 | [Task name] | |
+| 15:15–16:15 | [Task name] | |
 | 16:45–17:00 | End-of-day wrap | Log progress, update tasks |
