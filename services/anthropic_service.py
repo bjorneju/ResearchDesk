@@ -1,8 +1,10 @@
+import asyncio
 import json
 import logging
 import re
 from datetime import date, datetime
 from pathlib import Path
+from typing import AsyncIterator
 
 import anthropic
 
@@ -17,6 +19,10 @@ _MODEL = "claude-sonnet-4-20250514"
 
 def _client() -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
+
+
+def _async_client() -> anthropic.AsyncAnthropic:
+    return anthropic.AsyncAnthropic(api_key=config.ANTHROPIC_API_KEY)
 
 
 def load_skill(skill_name: str, substitutions: dict) -> str:
@@ -115,6 +121,8 @@ def generate_morning_briefing(context: dict) -> str:
         "DRIVE_FILES":        context.get("drive_files", ""),
         "MORNING_INTAKE":     context.get("morning_intake", "(no morning check-in today)"),
         "VOICE_LOGS":         context.get("voice_logs", ""),
+        "UPCOMING_EVENTS":    context.get("upcoming_events", "(none)"),
+        "DUE_DATE_TASKS":     context.get("due_date_tasks", "(none)"),
     })
     try:
         response = _client().messages.create(
@@ -127,6 +135,79 @@ def generate_morning_briefing(context: dict) -> str:
     except Exception as exc:
         logger.error("generate_morning_briefing failed: %s", exc)
         return f"Error generating briefing: {exc}"
+
+
+async def preprocess_briefing_context(context: dict) -> None:
+    """Run Drive inbox + voice-to-tasks preprocessing, updating *context* in place.
+
+    Called explicitly before streaming so the SSE stream can send a stage event
+    while this runs (prevents silent-connection timeout).
+    """
+    # Process Drive voice inbox (blocking — run in thread)
+    try:
+        from services.voice_drive_service import process_inbox
+        processed = await asyncio.to_thread(process_inbox)
+        if processed:
+            logger.info("Processed %d voice session(s) from Drive inbox", len(processed))
+            intake_path = Path(config.LOCAL_MEMORY_DIR) / "morning_intake.md"
+            if intake_path.exists():
+                today_str = date.today().strftime("%Y-%m-%d")
+                content = intake_path.read_text(encoding="utf-8")
+                if today_str in content:
+                    context["morning_intake"] = content
+    except Exception as e:
+        logger.warning("Drive voice inbox processing skipped: %s", e)
+
+    # Extract tasks from voice logs (blocking — run in thread)
+    try:
+        from services.voice_service import extract_tasks_from_voice_logs
+        from services.file_service import append_voice_tasks_to_master, read_master_tasks
+        new_tasks = await asyncio.to_thread(extract_tasks_from_voice_logs)
+        if new_tasks:
+            count = await asyncio.to_thread(append_voice_tasks_to_master, new_tasks)
+            if count > 0:
+                logger.info("Added %d task(s) from voice logs to master_tasks.md", count)
+                context["tasks"] = await asyncio.to_thread(read_master_tasks)
+    except Exception as e:
+        logger.warning("Voice-to-tasks extraction skipped: %s", e)
+
+
+async def stream_morning_briefing_async(context: dict) -> AsyncIterator[str]:
+    """Async generator: streams Claude's morning briefing token by token.
+
+    Assumes preprocess_briefing_context() has already been called.
+    Yields plain text chunks as they arrive from the API.
+    """
+    system_prompt = load_skill("morning_briefing", {
+        "CURRENT_DATE":       date.today().strftime("%A %d %B %Y"),
+        "CURRENT_TIME":       datetime.now().strftime("%H:%M"),
+        "RESEARCHER_PROFILE": context.get("long_term", ""),
+        "PROJECTS_STATUS":    context.get("projects_status", ""),
+        "PROJECT_FILES":      context.get("project_files", ""),
+        "TASK_LIST":          context.get("tasks", ""),
+        "RECENT_LOGS":        context.get("recent_logs", ""),
+        "CALENDAR_TODAY":     context.get("calendar_today", ""),
+        "CALENDAR_TOMORROW":  context.get("calendar_tomorrow", ""),
+        "FLAGGED_EMAILS":     context.get("emails", ""),
+        "DRIVE_FILES":        context.get("drive_files", ""),
+        "MORNING_INTAKE":     context.get("morning_intake", "(no morning check-in today)"),
+        "VOICE_LOGS":         context.get("voice_logs", ""),
+        "UPCOMING_EVENTS":    context.get("upcoming_events", "(none)"),
+        "DUE_DATE_TASKS":     context.get("due_date_tasks", "(none)"),
+    })
+
+    try:
+        async with _async_client().messages.stream(
+            model=_MODEL,
+            max_tokens=2000,
+            system=system_prompt,
+            messages=[{"role": "user", "content": "Good morning. Please give me today's briefing."}],
+        ) as stream:
+            async for text in stream.text_stream:
+                yield text
+    except Exception as exc:
+        logger.error("stream_morning_briefing_async failed: %s", exc)
+        yield f"\n\n_Error generating briefing: {exc}_"
 
 
 def chat(messages: list[dict], context: dict, _system_override: str | None = None) -> str:
@@ -185,7 +266,14 @@ def generate_schedule(
     calendar_today: str,
     morning_intake: str = "",
     voice_notes: str = "",
-) -> str:
+) -> dict:
+    """Generate today's fixed-template schedule.
+
+    Returns a dict with a "slots" list of 5 task assignments:
+        {"slots": [{"slot": 1, "time": "10:00–11:00", "task_id": "...", "rationale": "..."}, ...]}
+
+    On parse failure, returns {"slots": [], "raw": "<raw text>", "error": "<msg>"}.
+    """
     system_prompt = load_skill("schedule", {
         "CURRENT_DATE":   date.today().strftime("%A %d %B %Y"),
         "TASK_LIST":      tasks,
@@ -196,14 +284,36 @@ def generate_schedule(
     try:
         response = _client().messages.create(
             model=_MODEL,
-            max_tokens=800,
+            max_tokens=600,
             system=system_prompt,
             messages=[{"role": "user", "content": "Generate today's schedule."}],
         )
-        return response.content[0].text
+        raw = response.content[0].text.strip()
+
+        # Strip markdown fences if Claude wraps the JSON
+        cleaned = raw
+        if cleaned.startswith("```"):
+            cleaned = re.sub(r"^```[a-z]*\n?", "", cleaned)
+            cleaned = re.sub(r"\n?```$", "", cleaned.rstrip())
+
+        slots = json.loads(cleaned)
+        if not isinstance(slots, list):
+            raise ValueError(f"Expected JSON array, got: {type(slots)}")
+
+        return {"slots": slots}
+
+    except (json.JSONDecodeError, ValueError) as parse_exc:
+        logger.warning("generate_schedule: JSON parse failed: %s", parse_exc)
+        # Return raw text so frontend can fall back gracefully
+        raw_text = ""
+        try:
+            raw_text = response.content[0].text  # type: ignore[possibly-undefined]
+        except Exception:
+            pass
+        return {"slots": [], "raw": raw_text, "error": str(parse_exc)}
     except Exception as exc:
         logger.error("generate_schedule failed: %s", exc)
-        return f"Error generating schedule: {exc}"
+        return {"slots": [], "error": str(exc)}
 
 
 def generate_project_brief(project_name: str, source_content: str) -> str:

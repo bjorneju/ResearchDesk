@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ResearchDesk — Voice Check-in</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --blue: #1B3A6B;
+    --amber: #C17F2A;
+    --bg: #F5F4F0;
+    --surface: #FFFFFF;
+    --border: rgba(27,58,107,0.18);
+    --text: #1a1a1a;
+    --muted: #666;
+    --red: #E24B4A;
+    --radius: 12px;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+
+  /* ---- Layout ---- */
+  .page { display: none; flex-direction: column; flex: 1; padding: 24px 20px 32px; max-width: 480px; margin: 0 auto; width: 100%; }
+  .page.active { display: flex; }
+
+  /* ---- Header ---- */
+  .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 32px; }
+  .header-title { font-size: 15px; font-weight: 600; color: var(--blue); letter-spacing: 0.02em; }
+  .back-btn { background: none; border: none; color: var(--blue); font-size: 15px; cursor: pointer; padding: 4px 0; display: flex; align-items: center; gap: 6px; }
+  .back-btn svg { width: 18px; height: 18px; }
+
+  /* ---- Mode selection (landing) ---- */
+  .mode-intro { margin-bottom: 28px; }
+  .mode-intro h1 { font-size: 22px; font-weight: 600; color: var(--blue); margin-bottom: 6px; }
+  .mode-intro p { font-size: 14px; color: var(--muted); line-height: 1.5; }
+
+  .mode-btn {
+    display: flex; align-items: center; gap: 16px;
+    width: 100%; min-height: 72px; padding: 0 20px;
+    background: var(--surface); border: 0.5px solid var(--blue);
+    border-radius: var(--radius); cursor: pointer; color: var(--blue);
+    font-size: 16px; font-weight: 500; text-align: left;
+    transition: background 0.15s, color 0.15s;
+    margin-bottom: 12px;
+  }
+  .mode-btn:active, .mode-btn:hover { background: var(--blue); color: white; }
+  .mode-btn .mode-icon { font-size: 24px; flex-shrink: 0; width: 32px; text-align: center; }
+  .mode-btn .mode-label { flex: 1; }
+  .mode-btn .mode-sub { font-size: 12px; opacity: 0.7; font-weight: 400; display: block; margin-top: 2px; }
+
+  .status-bar { margin-top: 24px; padding: 12px 16px; border-radius: 8px; font-size: 13px; line-height: 1.4; }
+  .status-bar.ok { background: #EFF6EE; color: #2d6a2d; border: 1px solid #b8d9b8; }
+  .status-bar.warn { background: #FEF3CD; color: #7a5c00; border: 1px solid #f0d98a; }
+
+  .dashboard-link { margin-top: 20px; text-align: center; font-size: 13px; }
+  .dashboard-link a { color: var(--blue); text-decoration: none; }
+
+  /* ---- Question screen ---- */
+  .progress-bar { height: 3px; background: var(--border); border-radius: 2px; margin-bottom: 32px; overflow: hidden; }
+  .progress-fill { height: 100%; background: var(--blue); border-radius: 2px; transition: width 0.3s ease; }
+
+  .question-text {
+    font-size: 20px; font-weight: 400; line-height: 1.6;
+    color: var(--text); text-align: center; max-width: 320px;
+    margin: 0 auto 36px; flex: 1; display: flex; align-items: center;
+  }
+
+  .record-area { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+
+  .record-btn {
+    width: 88px; height: 88px; border-radius: 50%;
+    border: none; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s, transform 0.1s;
+    flex-shrink: 0;
+  }
+  .record-btn.idle { background: #E8E6E0; }
+  .record-btn.idle svg { color: #444; }
+  .record-btn.recording { background: var(--red); animation: pulse 1.2s ease-in-out infinite; }
+  .record-btn.recording svg { color: white; }
+  .record-btn.processing { background: #E8E6E0; cursor: default; }
+  .record-btn svg { width: 32px; height: 32px; }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+
+  .record-label { font-size: 13px; color: var(--muted); }
+  .timer { font-size: 20px; font-weight: 500; color: var(--red); font-variant-numeric: tabular-nums; }
+
+  .spinner {
+    width: 24px; height: 24px;
+    border: 2px solid var(--border); border-top-color: var(--blue);
+    border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---- Transcript area ---- */
+  .transcript-box {
+    width: 100%; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; font-size: 15px; line-height: 1.6;
+    background: var(--surface); color: var(--text);
+    resize: none; min-height: 100px; max-height: 220px;
+    font-family: inherit; margin-top: 20px;
+  }
+  .transcript-box:focus { outline: 2px solid var(--blue); border-color: transparent; }
+
+  /* ---- Buttons ---- */
+  .btn-row { display: flex; gap: 10px; margin-top: 20px; }
+  .btn {
+    flex: 1; min-height: 56px; border-radius: var(--radius);
+    font-size: 16px; font-weight: 500; cursor: pointer;
+    border: none; transition: opacity 0.15s, background 0.15s;
+  }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn-primary { background: var(--blue); color: white; }
+  .btn-primary:not(:disabled):active { opacity: 0.85; }
+  .btn-secondary { background: var(--surface); color: var(--blue); border: 0.5px solid var(--blue); }
+  .btn-secondary:not(:disabled):active { background: var(--blue); color: white; }
+
+  .progress-label { font-size: 13px; color: var(--muted); text-align: center; margin-top: 12px; }
+
+  /* ---- Processing screen ---- */
+  .processing-screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+  .processing-screen .big-spinner {
+    width: 48px; height: 48px;
+    border: 3px solid var(--border); border-top-color: var(--blue);
+    border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  .processing-screen p { font-size: 16px; color: var(--muted); }
+
+  /* ---- Result screen ---- */
+  .result-summary {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 20px;
+    font-size: 15px; line-height: 1.7; flex: 1; overflow-y: auto;
+  }
+  .result-summary h3 { font-size: 16px; margin-bottom: 8px; margin-top: 16px; color: var(--blue); }
+  .result-summary h3:first-child { margin-top: 0; }
+  .result-summary p { margin-bottom: 8px; }
+  .result-summary ul { padding-left: 20px; margin-bottom: 8px; }
+  .result-summary li { margin-bottom: 4px; }
+  .result-summary strong { font-weight: 600; }
+
+  .result-meta { font-size: 13px; color: var(--muted); background: #f0efe9; border-radius: 8px; padding: 10px 14px; margin-bottom: 20px; line-height: 1.6; }
+
+  /* ---- Voice note screen ---- */
+  .note-screen { flex: 1; display: flex; flex-direction: column; }
+  .note-prompt { font-size: 20px; font-weight: 400; line-height: 1.6; color: var(--text); text-align: center; max-width: 300px; margin: 0 auto 36px; }
+
+  /* ---- Error ---- */
+  .error-box { background: #fdecea; border: 1px solid #f5c2c7; border-radius: 8px; padding: 12px 14px; font-size: 14px; color: #842029; margin-top: 16px; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<!-- ===== SCREEN 0: Mode selection ===== -->
+<div class="page active" id="page-landing">
+  <div class="header">
+    <span class="header-title">ResearchDesk</span>
+  </div>
+
+  <div class="mode-intro">
+    <h1>Voice check-in</h1>
+    <p>Record your check-in on the go. Takes about 2 minutes.</p>
+  </div>
+
+  <button class="mode-btn" onclick="startMode('morning')">
+    <span class="mode-icon">🌅</span>
+    <span class="mode-label">
+      Morning check-in
+      <span class="mode-sub">4 questions · injected into briefing</span>
+    </span>
+  </button>
+
+  <button class="mode-btn" onclick="startMode('afternoon')">
+    <span class="mode-icon">☀️</span>
+    <span class="mode-label">
+      Afternoon log
+      <span class="mode-sub">4 questions · saved to daily log</span>
+    </span>
+  </button>
+
+  <button class="mode-btn" onclick="startMode('evening')">
+    <span class="mode-icon">🌙</span>
+    <span class="mode-label">
+      Evening reflection
+      <span class="mode-sub">4 questions · saved to daily log</span>
+    </span>
+  </button>
+
+  <button class="mode-btn" onclick="startMode('note')">
+    <span class="mode-icon">🎙️</span>
+    <span class="mode-label">
+      Voice note
+      <span class="mode-sub">Freeform · condensed with action items</span>
+    </span>
+  </button>
+
+  <div id="status-bar" class="status-bar ok" style="display:none;"></div>
+
+  <div class="dashboard-link">
+    <a href="/">← Back to dashboard</a>
+  </div>
+</div>
+
+<!-- ===== SCREEN 1: Question + Record ===== -->
+<div class="page" id="page-question">
+  <div class="header">
+    <button class="back-btn" onclick="goBack()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      Back
+    </button>
+    <span class="header-title" id="q-mode-label"></span>
+  </div>
+
+  <div class="progress-bar"><div class="progress-fill" id="q-progress"></div></div>
+
+  <div class="question-text" id="q-text"></div>
+
+  <div class="record-area">
+    <button class="record-btn idle" id="record-btn" onmousedown="startRecording()" onmouseup="stopRecording()" ontouchstart="startRecording(event)" ontouchend="stopRecording(event)">
+      <svg id="rec-icon-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="9" y="2" width="6" height="13" rx="3"/>
+        <path d="M5 10a7 7 0 0014 0M12 19v3M9 22h6"/>
+      </svg>
+      <svg id="rec-icon-stop" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+        <rect x="6" y="6" width="12" height="12" rx="2"/>
+      </svg>
+      <div id="rec-spinner" class="spinner" style="display:none;"></div>
+    </button>
+    <span class="record-label" id="rec-label">Hold to record</span>
+    <span class="timer" id="rec-timer" style="display:none;">0:00</span>
+  </div>
+
+  <textarea class="transcript-box" id="q-transcript" placeholder="Transcript will appear here. You can edit it before moving on." style="display:none;"></textarea>
+  <div id="q-error" class="error-box" style="display:none;"></div>
+
+  <div class="btn-row" style="margin-top: auto; padding-top: 20px;">
+    <button class="btn btn-secondary" id="btn-rerecord" style="display:none;" onclick="reRecord()">Re-record</button>
+    <button class="btn btn-primary" id="btn-next" disabled onclick="nextQuestion()">Next</button>
+  </div>
+  <div class="progress-label" id="q-progress-label"></div>
+</div>
+
+<!-- ===== SCREEN 2: Voice note ===== -->
+<div class="page" id="page-note">
+  <div class="header">
+    <button class="back-btn" onclick="goBack()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+      Back
+    </button>
+    <span class="header-title">Voice note</span>
+  </div>
+
+  <div class="note-screen">
+    <div class="note-prompt">Record your note</div>
+
+    <div class="record-area">
+      <button class="record-btn idle" id="note-record-btn" onmousedown="startRecording('note')" onmouseup="stopRecording('note')" ontouchstart="startRecording('note', event)" ontouchend="stopRecording('note', event)">
+        <svg id="note-rec-icon-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="9" y="2" width="6" height="13" rx="3"/>
+          <path d="M5 10a7 7 0 0014 0M12 19v3M9 22h6"/>
+        </svg>
+        <svg id="note-rec-icon-stop" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+          <rect x="6" y="6" width="12" height="12" rx="2"/>
+        </svg>
+        <div id="note-rec-spinner" class="spinner" style="display:none;"></div>
+      </button>
+      <span class="record-label" id="note-rec-label">Hold to record</span>
+      <span class="timer" id="note-rec-timer" style="display:none;">0:00</span>
+    </div>
+
+    <textarea class="transcript-box" id="note-transcript" placeholder="Transcript will appear here. You can edit it before processing." style="display:none;"></textarea>
+    <div id="note-error" class="error-box" style="display:none;"></div>
+
+    <div class="btn-row" style="margin-top: auto; padding-top: 20px;">
+      <button class="btn btn-secondary" id="note-btn-rerecord" style="display:none;" onclick="noteReRecord()">Re-record</button>
+      <button class="btn btn-primary" id="note-btn-process" disabled onclick="processNote()">Process note</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SCREEN 3: Processing ===== -->
+<div class="page" id="page-processing">
+  <div class="processing-screen">
+    <div class="big-spinner"></div>
+    <p id="processing-msg">Processing…</p>
+  </div>
+</div>
+
+<!-- ===== SCREEN 4: Result ===== -->
+<div class="page" id="page-result">
+  <div class="header">
+    <span class="header-title">Done</span>
+  </div>
+
+  <div class="result-summary" id="result-content"></div>
+  <div class="result-meta" id="result-meta"></div>
+
+  <div class="btn-row">
+    <button class="btn btn-secondary" onclick="showPage('page-landing')">New check-in</button>
+    <button class="btn btn-primary" onclick="window.location.href='/'">Dashboard →</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// State
+// ============================================================
+const state = {
+  mode: null,           // 'morning' | 'afternoon' | 'evening' | 'note'
+  questions: [],
+  currentQ: 0,
+  answers: [],          // [{id, question, answer}]
+  recording: false,
+  mediaRecorder: null,
+  audioChunks: [],
+  timerInterval: null,
+  timerSeconds: 0,
+  micStream: null,
+  recordTarget: 'question',  // 'question' | 'note'
+};
+
+const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+const fileExt  = mimeType === 'audio/webm' ? '.webm' : '.mp4';
+
+// ============================================================
+// Page navigation
+// ============================================================
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+function goBack() {
+  stopRecordingForced();
+  if (state.mode === 'note') {
+    showPage('page-landing');
+  } else {
+    if (state.currentQ > 0) {
+      state.currentQ--;
+      renderQuestion();
+    } else {
+      showPage('page-landing');
+    }
+  }
+}
+
+// ============================================================
+// Init
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  checkVoiceStatus();
+});
+
+async function checkVoiceStatus() {
+  try {
+    const r = await fetch('/api/voice/status');
+    const data = await r.json();
+    const bar = document.getElementById('status-bar');
+    bar.style.display = 'block';
+    if (data.enabled) {
+      bar.className = 'status-bar ok';
+      bar.textContent = '✓ Voice enabled — Whisper ready';
+    } else {
+      bar.className = 'status-bar warn';
+      bar.textContent = '⚠ ' + data.message;
+      document.querySelectorAll('.mode-btn').forEach(b => b.disabled = true);
+    }
+  } catch (e) {
+    // silently ignore — server may not be ready yet
+  }
+}
+
+// ============================================================
+// Mode start
+// ============================================================
+async function startMode(mode) {
+  state.mode = mode;
+  state.answers = [];
+  state.currentQ = 0;
+
+  if (mode === 'note') {
+    resetNoteScreen();
+    showPage('page-note');
+    return;
+  }
+
+  // Fetch questions
+  try {
+    const r = await fetch(`/api/voice/questions/${mode}`);
+    const data = await r.json();
+    state.questions = data.questions;
+  } catch (e) {
+    alert('Could not load questions. Is the server running?');
+    return;
+  }
+
+  renderQuestion();
+  showPage('page-question');
+}
+
+const MODE_LABELS = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
+
+function renderQuestion() {
+  const q = state.questions[state.currentQ];
+  const total = state.questions.length;
+
+  document.getElementById('q-mode-label').textContent = MODE_LABELS[state.mode] || state.mode;
+  document.getElementById('q-text').textContent = q.text;
+  document.getElementById('q-progress').style.width = `${(state.currentQ / total) * 100}%`;
+  document.getElementById('q-progress-label').textContent = `Question ${state.currentQ + 1} of ${total}`;
+
+  const isLast = state.currentQ === total - 1;
+  document.getElementById('btn-next').textContent = isLast ? 'Finish' : 'Next';
+  document.getElementById('btn-next').disabled = true;
+
+  // Reset record UI
+  resetRecordUI('question');
+  document.getElementById('q-transcript').style.display = 'none';
+  document.getElementById('q-transcript').value = '';
+  document.getElementById('q-error').style.display = 'none';
+  document.getElementById('btn-rerecord').style.display = 'none';
+}
+
+// ============================================================
+// Recording
+// ============================================================
+async function startRecording(targetOrEvent, eventObj) {
+  // Normalise arguments: startRecording() or startRecording('note') or startRecording(event)
+  let target = 'question';
+  if (typeof targetOrEvent === 'string') {
+    target = targetOrEvent;
+  }
+  // Prevent default to suppress long-press context menu on mobile
+  const evt = (typeof targetOrEvent === 'object' && targetOrEvent) ? targetOrEvent : eventObj;
+  if (evt && evt.preventDefault) evt.preventDefault();
+
+  if (state.recording) return;
+
+  // Request mic
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    showError(target, 'Microphone access denied. Please allow microphone access and try again.');
+    return;
+  }
+
+  state.micStream = stream;
+  state.recording = true;
+  state.recordTarget = target;
+  state.audioChunks = [];
+
+  const mr = new MediaRecorder(stream, { mimeType });
+  state.mediaRecorder = mr;
+  mr.addEventListener('dataavailable', e => { if (e.data.size > 0) state.audioChunks.push(e.data); });
+  mr.addEventListener('stop', () => handleRecordingDone(target));
+  mr.start();
+
+  setRecordingUI(target, 'recording');
+  startTimer(target);
+}
+
+function stopRecording(targetOrEvent, eventObj) {
+  const evt = (typeof targetOrEvent === 'object' && targetOrEvent) ? targetOrEvent : eventObj;
+  if (evt && evt.preventDefault) evt.preventDefault();
+  if (!state.recording) return;
+  state.mediaRecorder.stop();
+  state.micStream.getTracks().forEach(t => t.stop());
+  state.recording = false;
+  stopTimer();
+  setRecordingUI(state.recordTarget, 'processing');
+}
+
+function stopRecordingForced() {
+  if (!state.recording) return;
+  state.mediaRecorder.stop();
+  state.micStream.getTracks().forEach(t => t.stop());
+  state.recording = false;
+  stopTimer();
+}
+
+async function handleRecordingDone(target) {
+  const blob = new Blob(state.audioChunks, { type: mimeType });
+  const filename = 'recording' + fileExt;
+
+  // Upload for transcription
+  const formData = new FormData();
+  formData.append('audio', blob, filename);
+
+  try {
+    const r = await fetch('/api/voice/transcribe', { method: 'POST', body: formData });
+    if (!r.ok) {
+      const err = await r.json();
+      throw new Error(err.detail || 'Transcription failed');
+    }
+    const data = await r.json();
+    const transcript = data.transcript;
+
+    if (target === 'note') {
+      document.getElementById('note-transcript').value = transcript;
+      document.getElementById('note-transcript').style.display = 'block';
+      document.getElementById('note-btn-rerecord').style.display = 'inline-flex';
+      document.getElementById('note-btn-process').disabled = false;
+      setRecordingUI('note', 'done');
+    } else {
+      document.getElementById('q-transcript').value = transcript;
+      document.getElementById('q-transcript').style.display = 'block';
+      document.getElementById('btn-rerecord').style.display = 'inline-flex';
+      document.getElementById('btn-next').disabled = false;
+      setRecordingUI('question', 'done');
+    }
+  } catch (e) {
+    setRecordingUI(target, 'idle');
+    showError(target, 'Transcription failed: ' + e.message);
+  }
+}
+
+function reRecord() {
+  resetRecordUI('question');
+  document.getElementById('q-transcript').style.display = 'none';
+  document.getElementById('q-transcript').value = '';
+  document.getElementById('q-error').style.display = 'none';
+  document.getElementById('btn-rerecord').style.display = 'none';
+  document.getElementById('btn-next').disabled = true;
+}
+
+function noteReRecord() {
+  resetRecordUI('note');
+  document.getElementById('note-transcript').style.display = 'none';
+  document.getElementById('note-transcript').value = '';
+  document.getElementById('note-error').style.display = 'none';
+  document.getElementById('note-btn-rerecord').style.display = 'none';
+  document.getElementById('note-btn-process').disabled = true;
+}
+
+// ============================================================
+// Timer
+// ============================================================
+function startTimer(target) {
+  state.timerSeconds = 0;
+  const timerId = target === 'note' ? 'note-rec-timer' : 'rec-timer';
+  document.getElementById(timerId).style.display = 'block';
+  updateTimerDisplay(timerId);
+  state.timerInterval = setInterval(() => {
+    state.timerSeconds++;
+    updateTimerDisplay(timerId);
+  }, 1000);
+}
+
+function stopTimer() {
+  if (state.timerInterval) { clearInterval(state.timerInterval); state.timerInterval = null; }
+}
+
+function updateTimerDisplay(id) {
+  const m = Math.floor(state.timerSeconds / 60);
+  const s = state.timerSeconds % 60;
+  document.getElementById(id).textContent = `${m}:${s.toString().padStart(2,'0')}`;
+}
+
+// ============================================================
+// Record UI helpers
+// ============================================================
+function setRecordingUI(target, uiState) {
+  const prefix = target === 'note' ? 'note-' : '';
+  const btn     = document.getElementById(prefix + 'record-btn');
+  const mic     = document.getElementById(prefix + 'rec-icon-mic');
+  const stop    = document.getElementById(prefix + 'rec-icon-stop');
+  const spinner = document.getElementById(prefix + 'rec-spinner');
+  const label   = document.getElementById(prefix + 'rec-label');
+  const timer   = document.getElementById(prefix + 'rec-timer');
+
+  btn.className = 'record-btn ' + (uiState === 'recording' ? 'recording' : uiState === 'processing' ? 'processing' : 'idle');
+  mic.style.display     = uiState === 'recording' || uiState === 'idle' || uiState === 'done' ? 'block' : 'none';
+  stop.style.display    = uiState === 'recording' ? 'block' : 'none';
+  mic.style.display     = (uiState === 'idle' || uiState === 'done') ? 'block' : 'none';
+  spinner.style.display = uiState === 'processing' ? 'block' : 'none';
+
+  if (uiState === 'idle')       { label.textContent = 'Hold to record'; timer.style.display = 'none'; }
+  if (uiState === 'recording')  { label.textContent = 'Recording…'; }
+  if (uiState === 'processing') { label.textContent = 'Transcribing…'; timer.style.display = 'none'; }
+  if (uiState === 'done')       { label.textContent = 'Tap to re-record'; timer.style.display = 'none'; }
+}
+
+function resetRecordUI(target) { setRecordingUI(target, 'idle'); }
+
+function resetNoteScreen() {
+  resetRecordUI('note');
+  document.getElementById('note-transcript').style.display = 'none';
+  document.getElementById('note-transcript').value = '';
+  document.getElementById('note-error').style.display = 'none';
+  document.getElementById('note-btn-rerecord').style.display = 'none';
+  document.getElementById('note-btn-process').disabled = true;
+}
+
+function showError(target, msg) {
+  const id = target === 'note' ? 'note-error' : 'q-error';
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+// ============================================================
+// Next question / finish
+// ============================================================
+function nextQuestion() {
+  const q = state.questions[state.currentQ];
+  const answer = document.getElementById('q-transcript').value.trim();
+  state.answers.push({ id: q.id, question: q.text, answer });
+
+  if (state.currentQ < state.questions.length - 1) {
+    state.currentQ++;
+    renderQuestion();
+  } else {
+    submitCheckin();
+  }
+}
+
+// ============================================================
+// Submit check-in
+// ============================================================
+async function submitCheckin() {
+  showPage('page-processing');
+  document.getElementById('processing-msg').textContent = 'Processing your check-in…';
+
+  try {
+    const r = await fetch('/api/voice/process/checkin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: state.mode, qa_pairs: state.answers }),
+    });
+    if (!r.ok) {
+      const err = await r.json();
+      throw new Error(err.detail || 'Processing failed');
+    }
+    const data = await r.json();
+    showResult(data.summary, data.message);
+  } catch (e) {
+    showPage('page-question');
+    document.getElementById('q-error').textContent = 'Submit failed: ' + e.message;
+    document.getElementById('q-error').style.display = 'block';
+  }
+}
+
+// ============================================================
+// Process voice note
+// ============================================================
+async function processNote() {
+  const transcript = document.getElementById('note-transcript').value.trim();
+  if (!transcript) return;
+
+  showPage('page-processing');
+  document.getElementById('processing-msg').textContent = 'Processing your note…';
+
+  try {
+    const r = await fetch('/api/voice/process/note', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transcript }),
+    });
+    if (!r.ok) {
+      const err = await r.json();
+      throw new Error(err.detail || 'Processing failed');
+    }
+    const data = await r.json();
+    showResult(data.summary, data.message + '\nSaved as: ' + data.saved_to);
+  } catch (e) {
+    showPage('page-note');
+    document.getElementById('note-error').textContent = 'Processing failed: ' + e.message;
+    document.getElementById('note-error').style.display = 'block';
+  }
+}
+
+// ============================================================
+// Show result
+// ============================================================
+function showResult(summary, message) {
+  document.getElementById('result-content').innerHTML = marked.parse(summary);
+  document.getElementById('result-meta').innerHTML = message.replace(/\n/g, '<br>');
+  showPage('page-result');
+}
+</script>
+</body>
+</html>

@@ -80,65 +80,73 @@
 
   <!-- Tab bar -->
   <nav class="tabbar" role="tablist" aria-label="View">
-    <button class="tab-btn" data-tab="brief" role="tab" aria-selected="false">Brief</button>
-    <button class="tab-btn" data-tab="schedule" role="tab" aria-selected="false">Schedule</button>
-    <button class="tab-btn" data-tab="tasks" role="tab" aria-selected="false">Tasks</button>
-    <button class="tab-btn active" data-tab="all" role="tab" aria-selected="true">All</button>
+    <button class="tab-btn active" data-tab="brief" role="tab" aria-selected="true">Brief</button>
+    <button class="tab-btn" data-tab="tasksschedule" role="tab" aria-selected="false">Tasks + Schedule</button>
+    <button class="tab-btn" data-tab="overview" role="tab" aria-selected="false">Overview</button>
+    <button class="tab-btn" data-tab="history" role="tab" aria-selected="false">History</button>
   </nav>
 
   <!-- Main area -->
   <div class="main-area" id="main-area">
 
-    <!-- ── Brief panel ── -->
-    <div id="panel-brief" class="view-panel view-brief hidden" role="tabpanel">
+    <!-- ══════════════════════════════════════════════════════
+         BRIEF TAB
+    ══════════════════════════════════════════════════════ -->
+    <div id="panel-brief" class="view-panel view-brief" role="tabpanel">
+
+      <!-- Collapsible header bar -->
+      <div id="brief-header-bar" class="brief-header-bar">
+        <div class="brief-header-collapsed" id="brief-header-collapsed">
+          <span id="brief-header-focus" class="brief-header-pill brief-header-focus-pill">—</span>
+          <span id="brief-header-energy" class="brief-header-pill brief-header-energy-pill">—</span>
+          <span id="brief-header-emails" class="brief-header-pill brief-header-emails-pill">—</span>
+          <button id="btn-brief-expand" class="brief-header-expand-btn" aria-label="Expand briefing header">▾</button>
+        </div>
+        <div class="brief-header-expanded hidden" id="brief-header-expanded">
+          <div class="brief-header-bullets">
+            <div class="brief-header-bullet" id="brief-header-bullet-focus">
+              <span class="brief-header-bullet-label">Focus</span>
+              <span class="brief-header-bullet-value" id="brief-bullet-focus-val">—</span>
+            </div>
+            <div class="brief-header-bullet" id="brief-header-bullet-urgent">
+              <span class="brief-header-bullet-label">Urgent</span>
+              <span class="brief-header-bullet-value" id="brief-bullet-urgent-val">—</span>
+            </div>
+            <div class="brief-header-bullet" id="brief-header-bullet-goal">
+              <span class="brief-header-bullet-label">Goal today</span>
+              <span class="brief-header-bullet-value" id="brief-bullet-goal-val">—</span>
+            </div>
+          </div>
+          <button id="btn-brief-collapse" class="brief-header-expand-btn" aria-label="Collapse briefing header">▴</button>
+        </div>
+      </div>
+
+      <!-- Generated-at meta + regenerate -->
       <div id="brief-meta" class="brief-meta hidden">
         <span id="brief-generated-at" class="brief-generated-at"></span>
         <button id="btn-regenerate" class="btn btn-ghost btn-sm btn-regenerate"
                 title="Regenerate briefing" aria-label="Regenerate briefing">↺</button>
       </div>
+
       <div class="brief-scrollable">
 
         <div class="brief-card" id="card-quick-status" role="button" tabindex="0"
-             aria-label="Edit quick status">
-          <div class="brief-card-label">Quick Status</div>
+             aria-label="View quick summary">
+          <div class="brief-card-label">Quick Summary</div>
           <div class="brief-card-content prose" id="brief-quick-status">
             <span class="empty-state">Generate a briefing to see today's status.</span>
           </div>
         </div>
 
-        <div class="brief-card brief-card-focus" id="card-focus" role="button" tabindex="0"
-             aria-label="Edit recommended focus">
-          <div class="brief-card-label">Recommended Focus</div>
-          <div class="brief-card-content" id="brief-focus">
-            <span class="empty-state">—</span>
+        <div class="brief-card brief-card-deadlines" id="card-deadlines" role="button" tabindex="0"
+             aria-label="View upcoming deadlines">
+          <div class="brief-card-label">Upcoming Deadlines</div>
+          <div class="brief-card-content prose" id="brief-deadlines">
+            <span class="empty-state">No deadlines found yet.</span>
           </div>
         </div>
 
-        <div class="brief-card" id="card-urgent">
-          <div class="brief-card-label">Urgent Items</div>
-          <div id="brief-urgent-list" class="urgent-list">
-            <span class="empty-state">No urgent items.</span>
-          </div>
-        </div>
-
-        <div class="brief-goals-row">
-          <div class="brief-card brief-card-goal" id="card-goal-week" role="button" tabindex="0"
-               aria-label="Edit this week's goals">
-            <div class="brief-card-label">This Week's Goals</div>
-            <div class="brief-card-content prose" id="brief-goal-week">
-              <span class="empty-state">—</span>
-            </div>
-          </div>
-          <div class="brief-card brief-card-goal" id="card-goal-longterm" role="button" tabindex="0"
-               aria-label="Edit long-term goals">
-            <div class="brief-card-label">Long-term Goals</div>
-            <div class="brief-card-content prose" id="brief-goal-longterm">
-              <span class="empty-state">—</span>
-            </div>
-          </div>
-        </div>
-
-      </div>
+      </div><!-- end brief-scrollable -->
 
       <div id="briefing-followup" class="brief-followup hidden">
         <p id="followup-question" class="followup-question"></p>
@@ -158,92 +166,230 @@
           End Day
         </button>
       </div>
-    </div>
+    </div><!-- end panel-brief -->
 
-    <!-- ── Schedule panel ── -->
-    <div id="panel-schedule" class="view-panel view-schedule hidden" role="tabpanel">
-      <div class="schedule-wrapper">
-        <div class="week-grid" id="week-grid"><!-- populated by JS --></div>
-        <div id="now-line" class="now-line" style="display:none"></div>
-      </div>
-      <div class="schedule-legend">
-        <span class="legend-item legend-focus">Deep focus</span>
-        <span class="legend-item legend-work">Work</span>
-        <span class="legend-item legend-meeting">Meeting</span>
-        <span class="legend-item legend-break">Break</span>
-        <span class="legend-item legend-past">Past day</span>
-      </div>
-    </div>
 
-    <!-- ── Tasks panel ── -->
-    <div id="panel-tasks" class="view-panel view-tasks hidden" role="tabpanel">
-      <div class="tasks-layout">
-        <div class="tasks-by-priority">
-          <div class="panel-col-header">By Priority</div>
-          <div class="swimlane">
-            <div class="swimlane-label swimlane-urgent">Urgent</div>
-            <div class="swimlane-cards" id="cards-urgent"></div>
+    <!-- ══════════════════════════════════════════════════════
+         TASKS + SCHEDULE TAB
+    ══════════════════════════════════════════════════════ -->
+    <div id="panel-tasksschedule" class="view-panel view-tasksschedule hidden" role="tabpanel">
+
+      <!-- Left panel (1/3): Timeline or Repo -->
+      <div class="ts-left" id="ts-left">
+
+        <div class="ts-left-toolbar">
+          <button id="btn-toggle-repo" class="btn btn-ghost btn-sm"
+                  aria-pressed="false">Show Repo</button>
+          <!-- Right-panel toggle: only visible in repo mode -->
+          <button id="btn-toggle-right" class="btn btn-ghost btn-sm hidden"
+                  title="Switch right panel view">⇄ Schedule</button>
+          <button id="btn-refresh-schedule" class="btn btn-ghost btn-sm"
+                  title="Re-seed schedule and kanban from today's briefing">↺ Refresh</button>
+          <button id="btn-add-task" class="btn btn-ghost btn-sm" style="margin-left:auto">+ Add Task</button>
+        </div>
+
+        <!-- Schedule Proposal (shown when AI suggests tasks, hidden after approval) -->
+        <div id="schedule-proposal" class="schedule-proposal hidden">
+          <div class="schedule-proposal-header">
+            <span class="schedule-proposal-title">Proposed Schedule</span>
+            <span class="schedule-proposal-hint">Swap tasks if needed, then approve</span>
           </div>
-          <div class="swimlane">
-            <div class="swimlane-label swimlane-week">This week</div>
-            <div class="swimlane-cards" id="cards-week"></div>
-          </div>
-          <div class="swimlane">
-            <div class="swimlane-label swimlane-month">This month</div>
-            <div class="swimlane-cards" id="cards-month"></div>
-          </div>
-          <div class="add-task-footer">
-            <button id="btn-add-task" class="btn btn-ghost btn-sm btn-add-task-single">+ Add Task</button>
-            <button id="btn-review-tasks" class="btn btn-ghost btn-sm">Review tasks</button>
+          <div id="sp-slots" class="sp-slots"></div>
+          <div class="schedule-proposal-footer">
+            <button id="btn-approve-schedule" class="btn btn-primary btn-sm">Approve Schedule</button>
           </div>
         </div>
-        <div class="tasks-by-status">
-          <div class="panel-col-header">By Status</div>
+
+        <!-- Timeline (default left view) -->
+        <div class="ts-sub-slot" id="ts-slot-timeline">
+          <div class="ts-slot-header">
+            Today's Schedule
+            <span class="ts-slot-header-hint">08:00–18:00</span>
+          </div>
+          <div class="ts-timeline-wrap">
+            <div class="ts-timeline" id="ts-timeline" data-dropzone="timeline"></div>
+            <div id="ts-now-line" class="ts-now-line" style="display:none"></div>
+          </div>
+        </div>
+
+        <!-- Repo (hidden by default) -->
+        <div class="ts-sub-slot hidden" id="ts-slot-repo">
+          <div class="ts-slot-header">
+            Task Repository
+            <input id="repo-search" class="ts-repo-search" type="search"
+                   placeholder="Filter tasks…" aria-label="Filter repository tasks" />
+          </div>
+          <div class="ts-repo-list" id="ts-repo-list"></div>
+        </div>
+
+      </div><!-- end ts-left -->
+
+      <!-- Right panel (2/3): Kanban (default) or Schedule (repo + toggled) -->
+      <div class="ts-right" id="ts-right">
+
+        <!-- Kanban (default right view) -->
+        <div id="ts-kanban-wrap" class="ts-kanban-wrap">
           <div class="kanban-board">
-            <div class="kanban-col">
-              <div class="kanban-col-header">To do</div>
+            <div class="kanban-col" id="kcol-todo" data-dropzone="kanban" data-column="todo">
+              <div class="kanban-col-header">
+                To Do <span class="kanban-col-count" id="kcount-todo">0</span>
+              </div>
               <div class="kanban-cards" id="kcards-todo"></div>
             </div>
-            <div class="kanban-col">
-              <div class="kanban-col-header">In progress</div>
+            <div class="kanban-col" id="kcol-inprogress" data-dropzone="kanban" data-column="inprogress">
+              <div class="kanban-col-header">
+                In Progress <span class="kanban-col-count" id="kcount-inprogress">0</span>
+              </div>
               <div class="kanban-cards" id="kcards-inprogress"></div>
             </div>
-            <div class="kanban-col">
-              <div class="kanban-col-header">Done</div>
+            <div class="kanban-col" id="kcol-done" data-dropzone="kanban" data-column="done">
+              <div class="kanban-col-header">
+                Done <span class="kanban-col-count" id="kcount-done">0</span>
+              </div>
               <div class="kanban-cards" id="kcards-done"></div>
             </div>
           </div>
+          <div class="kanban-repo-drop" id="kanban-repo-drop" data-dropzone="repo">
+            <span class="kanban-repo-drop-label">↩ Return to Repo</span>
+          </div>
         </div>
-      </div>
-    </div>
 
-    <!-- ── All panel ── -->
-    <div id="panel-all" class="view-panel view-all" role="tabpanel">
-      <div class="all-layout">
-        <div class="all-col">
-          <div class="panel-col-header">Brief</div>
-          <div id="all-brief-content" class="all-brief-inner prose">
+        <!-- Schedule in right panel (repo mode + toggled) -->
+        <div id="ts-right-sched" class="ts-right-sched hidden">
+          <div class="ts-slot-header">
+            Today's Schedule
+            <span class="ts-slot-header-hint">08:00–18:00</span>
+          </div>
+          <div class="ts-timeline-wrap">
+            <div class="ts-timeline" id="ts-timeline-right" data-dropzone="timeline"></div>
+            <div id="ts-now-line-right" class="ts-now-line" style="display:none"></div>
+          </div>
+          <div class="kanban-repo-drop" id="kanban-repo-drop-right" data-dropzone="repo">
+            <span class="kanban-repo-drop-label">↩ Return to Repo</span>
+          </div>
+        </div>
+
+      </div><!-- end ts-right -->
+
+    </div><!-- end panel-tasksschedule -->
+
+
+    <!-- ══════════════════════════════════════════════════════
+         OVERVIEW TAB
+    ══════════════════════════════════════════════════════ -->
+    <div id="panel-overview" class="view-panel view-overview hidden" role="tabpanel">
+      <div class="overview-layout">
+
+        <!-- Column 1: Condensed schedule -->
+        <div class="overview-col">
+          <div class="overview-col-header">Today's Schedule</div>
+          <div id="overview-timeline" class="overview-timeline">
+            <span class="empty-state">Generate a briefing to see today's schedule.</span>
+          </div>
+        </div>
+
+        <!-- Column 2: Kanban snapshot -->
+        <div class="overview-col">
+          <div class="overview-col-header">Tasks</div>
+          <div id="overview-kanban" class="overview-kanban">
+            <div class="overview-kanban-col">
+              <div class="overview-kanban-label">
+                To Do <span id="ov-count-todo" class="overview-kanban-count">0</span>
+              </div>
+              <ul id="ov-list-todo" class="overview-task-list"></ul>
+            </div>
+            <div class="overview-kanban-col">
+              <div class="overview-kanban-label">
+                In Progress <span id="ov-count-inprogress" class="overview-kanban-count">0</span>
+              </div>
+              <ul id="ov-list-inprogress" class="overview-task-list"></ul>
+            </div>
+            <div class="overview-kanban-col">
+              <div class="overview-kanban-label">
+                Done <span id="ov-count-done" class="overview-kanban-count">0</span>
+              </div>
+              <ul id="ov-list-done" class="overview-task-list"></ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- Column 3: Brief summary -->
+        <div class="overview-col">
+          <div class="overview-col-header">Brief Summary</div>
+          <div id="overview-brief" class="overview-brief">
             <span class="empty-state">Generate a briefing to see a summary.</span>
           </div>
         </div>
-        <div class="all-col">
-          <div class="panel-col-header">Today's Schedule</div>
-          <div id="all-timeline" class="day-timeline"></div>
-        </div>
-        <div class="all-col">
-          <div class="panel-col-header">Tasks</div>
-          <div id="all-tasks-content" class="swimlanes-compact"></div>
-        </div>
-      </div>
-    </div>
 
-    <!-- ── Side edit panel ── -->
-    <div id="side-panel" class="side-panel" aria-label="Edit" aria-hidden="true">
-      <div class="side-panel-header">
-        <span id="side-panel-title" class="side-panel-title">Edit</span>
-        <button id="btn-side-close" class="btn-icon-close" aria-label="Close">×</button>
       </div>
-      <div id="side-panel-body" class="side-panel-body"></div>
+    </div><!-- end panel-overview -->
+
+
+    <!-- ══════════════════════════════════════════════════════
+         HISTORY TAB
+    ══════════════════════════════════════════════════════ -->
+    <div id="panel-history" class="view-panel view-history hidden" role="tabpanel">
+      <div class="history-layout">
+
+        <!-- Left: mini calendar -->
+        <div class="history-cal-col">
+          <div class="history-cal-nav">
+            <button id="hist-cal-prev" class="btn btn-ghost btn-sm" aria-label="Previous month">‹</button>
+            <span id="hist-cal-label" class="history-cal-label"></span>
+            <button id="hist-cal-next" class="btn btn-ghost btn-sm" aria-label="Next month">›</button>
+          </div>
+          <div id="hist-cal-grid" class="history-cal-grid"></div>
+        </div>
+
+        <!-- Right: historical day view -->
+        <div class="history-day-col">
+          <div id="hist-day-empty" class="history-day-empty">
+            <span class="empty-state">Select a day to view its history.</span>
+          </div>
+          <div id="hist-day-content" class="history-day-content hidden">
+
+            <div class="hist-section hist-section-briefing">
+              <div class="hist-section-header" id="hist-briefing-toggle" role="button" tabindex="0"
+                   aria-expanded="false">
+                <span>Briefing</span>
+                <span class="hist-section-chevron">▾</span>
+              </div>
+              <div id="hist-briefing-body" class="hist-section-body hidden prose"></div>
+            </div>
+
+            <div class="hist-section hist-section-schedule">
+              <div class="hist-section-header">
+                <span>Schedule</span>
+              </div>
+              <div id="hist-schedule-body" class="hist-section-body hist-timeline-wrap"></div>
+            </div>
+
+            <div class="hist-section hist-section-log">
+              <div class="hist-section-header" id="hist-log-toggle" role="button" tabindex="0"
+                   aria-expanded="true">
+                <span>Daily Log</span>
+                <span class="hist-section-chevron">▾</span>
+              </div>
+              <div id="hist-log-body" class="hist-section-body prose"></div>
+            </div>
+
+          </div><!-- end hist-day-content -->
+        </div>
+
+      </div>
+    </div><!-- end panel-history -->
+
+
+    <!-- ── Side panel (modal overlay) ── -->
+    <div id="side-panel" class="side-panel hidden" role="dialog" aria-modal="true" aria-labelledby="side-panel-title">
+      <div class="side-panel-backdrop" id="side-panel-backdrop"></div>
+      <div class="side-panel-box">
+        <div class="side-panel-header">
+          <span id="side-panel-title" class="side-panel-title">Edit</span>
+          <button id="btn-side-close" class="btn-icon-close" aria-label="Close">×</button>
+        </div>
+        <div id="side-panel-body" class="side-panel-body"></div>
+      </div>
     </div>
 
   </div><!-- end main-area -->
@@ -270,6 +416,47 @@
     </div>
   </div>
 
+  <!-- EOD Confirmation Screen -->
+  <div id="eod-confirm" class="eod-confirm hidden" role="dialog" aria-modal="true" aria-labelledby="eod-confirm-title">
+    <div class="eod-confirm-backdrop"></div>
+    <div class="eod-confirm-box">
+      <h2 id="eod-confirm-title" class="eod-confirm-title">How did today go?</h2>
+      <p class="eod-confirm-hint">Review and edit your work sessions before closing the day.</p>
+      <div id="eod-confirm-table-wrap" class="eod-confirm-table-wrap">
+        <table class="eod-confirm-table" id="eod-confirm-table">
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>Slot</th>
+              <th>Start</th>
+              <th>End</th>
+              <th>Hours</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="eod-confirm-tbody"></tbody>
+        </table>
+        <div class="eod-confirm-add-row">
+          <button id="eod-confirm-add" class="btn btn-ghost btn-sm">+ Add unscheduled task</button>
+        </div>
+        <div id="eod-confirm-add-form" class="eod-confirm-add-form hidden">
+          <input id="eod-add-title" class="sp-input" type="text" placeholder="Task title…" />
+          <select id="eod-add-project" class="sp-select">
+            <option value="">— No project —</option>
+          </select>
+          <input id="eod-add-start" class="sp-input" type="time" />
+          <input id="eod-add-end" class="sp-input" type="time" />
+          <button id="eod-add-save" class="btn btn-primary btn-sm">Add</button>
+          <button id="eod-add-cancel" class="btn btn-ghost btn-sm">Cancel</button>
+        </div>
+      </div>
+      <div class="eod-confirm-actions">
+        <button id="btn-eod-cancel" class="btn btn-ghost">Cancel</button>
+        <button id="btn-eod-confirm" class="btn btn-primary">Confirm &amp; Close Day</button>
+      </div>
+    </div>
+  </div>
+
   <!-- EOD Modal -->
   <div id="eod-modal" class="eod-modal hidden" role="dialog" aria-modal="true" aria-labelledby="eod-modal-title">
     <div class="eod-modal-backdrop"></div>
@@ -277,7 +464,7 @@
       <h2 id="eod-modal-title" class="section-label">Day Summary Saved</h2>
       <div id="eod-modal-loading" class="loading-state hidden">
         <div class="spinner" aria-hidden="true"></div>
-        <span>Saving your day…</span>
+        <span id="eod-stage-label">Saving your day…</span>
       </div>
       <div id="eod-modal-content" class="hidden">
         <div class="eod-section">
@@ -295,6 +482,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Error toast (non-blocking, auto-dismisses after 4 s) -->
+  <div id="error-toast" class="error-toast" role="alert" aria-live="assertive"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/marked@9/marked.min.js"></script>
   <script src="/static/app.js"></script>

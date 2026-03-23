@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>ResearchDesk Voice</title>
+  <style>
+    /* Mobile-first, full screen, same color scheme as main app */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #F5F4F0;
+      color: #1a1a1a;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      background: #1B3A6B;
+      color: white;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .header h1 {
+      font-size: 18px;
+      font-weight: 500;
+    }
+
+    .header .status {
+      font-size: 11px;
+      opacity: 0.8;
+    }
+
+    .screen {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      padding: 24px 20px;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    /* Mode selection */
+    .mode-btn {
+      width: 100%;
+      padding: 20px;
+      margin-bottom: 12px;
+      border-radius: 12px;
+      border: 1.5px solid #1B3A6B;
+      background: white;
+      color: #1B3A6B;
+      font-size: 16px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .mode-btn:active {
+      background: #1B3A6B;
+      color: white;
+    }
+
+    .mode-icon {
+      font-size: 28px;
+      width: 36px;
+      text-align: center;
+    }
+
+    .mode-desc {
+      font-size: 12px;
+      font-weight: 400;
+      opacity: 0.7;
+      margin-top: 3px;
+    }
+
+    /* Question screen */
+    .question-text {
+      font-size: 20px;
+      line-height: 1.6;
+      text-align: center;
+      margin: 24px 0 32px;
+      color: #1a1a1a;
+    }
+
+    .progress {
+      font-size: 12px;
+      color: #888;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+
+    /* Record button */
+    .record-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .record-btn {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      border: none;
+      background: #E8E6E0;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      transition: background 0.2s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .record-btn.recording {
+      background: #E24B4A;
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        transform: scale(1);
+      }
+
+      50% {
+        transform: scale(1.08);
+      }
+    }
+
+    .record-label {
+      font-size: 13px;
+      color: #666;
+    }
+
+    .timer {
+      font-size: 20px;
+      font-weight: 500;
+      color: #E24B4A;
+      min-height: 28px;
+    }
+
+    /* Transcript */
+    .transcript-box {
+      width: 100%;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 14px;
+      line-height: 1.6;
+      background: white;
+      min-height: 80px;
+      margin-top: 16px;
+      resize: vertical;
+      font-family: inherit;
+    }
+
+    .transcript-label {
+      font-size: 11px;
+      color: #888;
+      margin-top: 12px;
+    }
+
+    /* Buttons */
+    .btn {
+      padding: 14px 24px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      width: 100%;
+      margin-top: 10px;
+    }
+
+    .btn-primary {
+      background: #1B3A6B;
+      color: white;
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: #1B3A6B;
+      border: 1.5px solid #1B3A6B;
+    }
+
+    .btn-amber {
+      background: transparent;
+      color: #C17F2A;
+      border: 1.5px solid #C17F2A;
+    }
+
+    .btn:active {
+      opacity: 0.8;
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+    }
+
+    /* Auth screen */
+    .auth-msg {
+      font-size: 15px;
+      line-height: 1.6;
+      text-align: center;
+      margin: 24px 0;
+      color: #444;
+    }
+
+    /* Result screen */
+    .result-box {
+      background: white;
+      border-radius: 12px;
+      padding: 16px;
+      font-size: 14px;
+      line-height: 1.7;
+      margin: 16px 0;
+      white-space: pre-wrap;
+    }
+
+    .success-icon {
+      font-size: 48px;
+      text-align: center;
+      margin: 16px 0;
+    }
+
+    .result-note {
+      font-size: 12px;
+      color: #888;
+      text-align: center;
+      margin-top: 8px;
+    }
+
+    .spinner {
+      text-align: center;
+      font-size: 32px;
+      margin: 32px 0;
+    }
+
+    .error-msg {
+      color: #E24B4A;
+      font-size: 13px;
+      margin-top: 8px;
+      text-align: center;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="header">
+    <h1>ResearchDesk Voice</h1>
+    <span class="status" id="auth-status">Not connected</span>
+  </div>
+
+  <!-- Screen: Auth -->
+  <div class="screen active" id="screen-auth">
+    <div class="auth-msg">
+      Connect your Google account to upload voice recordings to your ResearchDesk Drive folder.
+    </div>
+    <button class="btn btn-primary" onclick="startAuth()">Connect Google Account</button>
+    <div class="error-msg" id="auth-error"></div>
+    <div style="margin-top: 32px; font-size: 12px; color: #aaa; text-align: center; line-height: 1.6;">
+      Audio is uploaded directly to your private Google Drive.<br>
+      It is processed by ResearchDesk when you next generate a briefing.
+    </div>
+  </div>
+
+  <!-- Screen: Mode selection -->
+  <div class="screen" id="screen-mode">
+    <div style="font-size: 13px; color: #888; margin-bottom: 20px;">What would you like to record?</div>
+    <button class="mode-btn" onclick="startMode('morning')">
+      <span class="mode-icon">🌅</span>
+      <div>
+        <div>Morning check-in</div>
+        <div class="mode-desc">Before your day starts · 4 questions</div>
+      </div>
+    </button>
+    <button class="mode-btn" onclick="startMode('afternoon')">
+      <span class="mode-icon">☀️</span>
+      <div>
+        <div>Afternoon log</div>
+        <div class="mode-desc">Mid-day check-in · 4 questions</div>
+      </div>
+    </button>
+    <button class="mode-btn" onclick="startMode('evening')">
+      <span class="mode-icon">🌙</span>
+      <div>
+        <div>Evening reflection</div>
+        <div class="mode-desc">End of day · 4 questions</div>
+      </div>
+    </button>
+    <button class="mode-btn" onclick="startMode('note')">
+      <span class="mode-icon">🎙️</span>
+      <div>
+        <div>Voice note</div>
+        <div class="mode-desc">Freeform · record anything</div>
+      </div>
+    </button>
+  </div>
+
+  <!-- Screen: Record -->
+  <div class="screen" id="screen-record">
+    <div class="progress" id="q-progress"></div>
+    <div class="question-text" id="q-text"></div>
+    <div class="record-wrap">
+      <button class="record-btn" id="record-btn" onclick="toggleRecord()">🎤</button>
+      <div class="timer" id="timer"></div>
+      <div class="record-label" id="record-label">Tap to record</div>
+    </div>
+    <div id="transcript-section" style="display:none;">
+      <div class="transcript-label">Transcript (edit if needed):</div>
+      <textarea class="transcript-box" id="transcript-text"></textarea>
+    </div>
+    <div class="error-msg" id="record-error"></div>
+    <button class="btn btn-secondary" id="rerecord-btn" style="display:none;" onclick="reRecord()">Re-record</button>
+    <button class="btn btn-primary" id="next-btn" style="display:none;" onclick="nextQuestion()">Next question</button>
+  </div>
+
+  <!-- Screen: Uploading -->
+  <div class="screen" id="screen-uploading">
+    <div class="spinner">⏳</div>
+    <div style="text-align:center; color: #666; font-size: 15px;" id="upload-status">Uploading recordings...</div>
+  </div>
+
+  <!-- Screen: Result -->
+  <div class="screen" id="screen-result">
+    <div class="success-icon">✅</div>
+    <div style="font-size: 18px; font-weight: 500; text-align: center; margin-bottom: 8px;" id="result-title">Recordings
+      uploaded</div>
+    <div class="result-note" id="result-note"></div>
+    <button class="btn btn-primary" style="margin-top: 32px;" onclick="goHome()">Record another</button>
+  </div>
+
+  <script>
+    // Configuration — UPDATE THESE after running /api/voice/upload-token
+    // and after creating the voice_inbox folder
+    const CONFIG = {
+      // Your Google OAuth Client ID (same one used by ResearchDesk)
+      CLIENT_ID: '364303591149-lanqhvhuj8mtu7in7c2okr7cdkn7m4v5.apps.googleusercontent.com',
+      // Scopes needed: upload to Drive
+      SCOPES: 'https://www.googleapis.com/auth/drive.file',
+      // These are set after auth
+      inboxFolderId: null,
+    };
+
+    const QUESTIONS = {
+      morning: [
+        "How are you feeling this morning? What's your energy and focus level like today?",
+        "What is the single most important thing you want to accomplish today, and why does it matter right now?",
+        "Is there anything on your mind — a worry, a blocker, or something unresolved — that might affect your focus today?",
+        "Any specific intentions for how you want to work today — anything you want to do differently or protect?",
+      ],
+      afternoon: [
+        "How has the morning gone? What have you actually worked on and what did you get done?",
+        "How is your energy and focus right now, compared to how you expected the day to go?",
+        "Has anything come up that is blocking you or competing for your attention this afternoon?",
+        "What do you most want to focus on for the rest of the day?",
+      ],
+      evening: [
+        "What did you actually get done today? Walk me through the main things you worked on.",
+        "How did your energy and focus hold up? When were you in flow, and when did you struggle?",
+        "What got in the way today? Any blockers, distractions, or things that took longer than expected?",
+        "What do you most want to carry forward into tomorrow? Anything that shouldn't be forgotten?",
+      ],
+      note: ["Record your note — speak freely."],
+    };
+
+    let state = {
+      token: null,
+      mode: null,
+      questions: [],
+      currentQ: 0,
+      recordings: [], // {blob, filename, transcript}
+      mediaRecorder: null,
+      audioChunks: [],
+      recording: false,
+      timerInterval: null,
+      timerSeconds: 0,
+    };
+
+    // --- Auth ---
+    function startAuth() {
+      const params = new URLSearchParams({
+        client_id: CONFIG.CLIENT_ID,
+        redirect_uri: window.location.origin + window.location.pathname,
+        response_type: 'token',
+        scope: CONFIG.SCOPES,
+      });
+      window.location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + params;
+    }
+
+    function checkAuthCallback() {
+      const hash = window.location.hash.substring(1);
+      const params = new URLSearchParams(hash);
+      const token = params.get('access_token');
+      if (token) {
+        state.token = token;
+        window.history.replaceState(null, '', window.location.pathname);
+        document.getElementById('auth-status').textContent = 'Connected';
+        showScreen('screen-mode');
+        // Get inbox folder ID
+        getInboxFolderId();
+      }
+    }
+
+    async function getInboxFolderId() {
+      // Look for voice_inbox folder in Drive
+      try {
+        const writeFolder = '1fokJuoV8T9J-GnS9AZMfbNBzafcB6SAu'; // Set after running /api/voice/upload-token
+        CONFIG.inboxFolderId = writeFolder;
+      } catch (e) {
+        console.error('Could not get inbox folder:', e);
+      }
+    }
+
+    // --- Navigation ---
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+    }
+
+    function goHome() {
+      state.mode = null;
+      state.currentQ = 0;
+      state.recordings = [];
+      showScreen('screen-mode');
+    }
+
+    // --- Recording ---
+    function startMode(mode) {
+      state.mode = mode;
+      state.questions = QUESTIONS[mode];
+      state.currentQ = 0;
+      state.recordings = [];
+      showQuestion();
+      showScreen('screen-record');
+    }
+
+    function showQuestion() {
+      const q = state.questions[state.currentQ];
+      const isNote = state.mode === 'note';
+      document.getElementById('q-progress').textContent = isNote ? 'Voice note' :
+        `Question ${state.currentQ + 1} of ${state.questions.length}`;
+      document.getElementById('q-text').textContent = q;
+      document.getElementById('transcript-section').style.display = 'none';
+      document.getElementById('rerecord-btn').style.display = 'none';
+      document.getElementById('next-btn').style.display = 'none';
+      document.getElementById('record-label').textContent = 'Tap to record';
+      document.getElementById('timer').textContent = '';
+      document.getElementById('record-error').textContent = '';
+      document.getElementById('record-btn').className = 'record-btn';
+    }
+
+    async function toggleRecord() {
+      if (state.recording) {
+        stopRecording();
+      } else {
+        await startRecording();
+      }
+    }
+
+    async function startRecording() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        // iOS Safari produces mp4, Chrome/Android produces webm — both work with Whisper
+        const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+        const ext = mimeType.includes('webm') ? 'webm' : 'mp4';
+
+        state.audioChunks = [];
+        state.mediaRecorder = new MediaRecorder(stream, { mimeType });
+        state.mediaRecorder.ondataavailable = e => {
+          if (e.data.size > 0) state.audioChunks.push(e.data);
+        };
+        state.mediaRecorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(state.audioChunks, { type: mimeType });
+          const now = new Date();
+          const dateStr = now.toISOString().slice(0, 10);
+          const timeStr = now.toTimeString().slice(0, 5).replace(':', '');
+          const filename = `${state.mode}_${dateStr}_${timeStr}_${state.currentQ}.${ext}`;
+          state.recordings[state.currentQ] = { blob, filename, transcript: '' };
+          showTranscriptPlaceholder();
+        };
+
+        state.mediaRecorder.start();
+        state.recording = true;
+        document.getElementById('record-btn').className = 'record-btn recording';
+        document.getElementById('record-label').textContent = 'Tap to stop';
+
+        // Timer
+        state.timerSeconds = 0;
+        state.timerInterval = setInterval(() => {
+          state.timerSeconds++;
+          const m = Math.floor(state.timerSeconds / 60).toString().padStart(2, '0');
+          const s = (state.timerSeconds % 60).toString().padStart(2, '0');
+          document.getElementById('timer').textContent = `${m}:${s}`;
+        }, 1000);
+
+      } catch (e) {
+        document.getElementById('record-error').textContent =
+          'Microphone access denied. Please allow microphone access in your browser settings.';
+      }
+    }
+
+    function stopRecording() {
+      if (state.mediaRecorder && state.recording) {
+        state.mediaRecorder.stop();
+        state.recording = false;
+        clearInterval(state.timerInterval);
+        document.getElementById('record-btn').className = 'record-btn';
+        document.getElementById('record-label').textContent = 'Processing...';
+      }
+    }
+
+    function showTranscriptPlaceholder() {
+      document.getElementById('record-label').textContent = 'Recorded ✓';
+      document.getElementById('transcript-section').style.display = 'block';
+      document.getElementById('transcript-text').value = '(transcript will be generated when processed on your computer)';
+      document.getElementById('rerecord-btn').style.display = 'block';
+      const isLast = state.currentQ >= state.questions.length - 1;
+      const nextBtn = document.getElementById('next-btn');
+      nextBtn.textContent = isLast ? 'Upload recordings' : 'Next question';
+      nextBtn.style.display = 'block';
+    }
+
+    function reRecord() {
+      state.recordings[state.currentQ] = null;
+      showQuestion();
+    }
+
+    function nextQuestion() {
+      const isLast = state.currentQ >= state.questions.length - 1;
+      if (isLast) {
+        uploadAll();
+      } else {
+        state.currentQ++;
+        showQuestion();
+      }
+    }
+
+    // --- Upload ---
+    async function uploadAll() {
+      showScreen('screen-uploading');
+      const statusEl = document.getElementById('upload-status');
+
+      const toUpload = state.recordings.filter(r => r && r.blob);
+      let uploaded = 0;
+
+      for (const rec of toUpload) {
+        statusEl.textContent = `Uploading ${uploaded + 1} of ${toUpload.length}...`;
+        try {
+          await uploadToDrive(rec.blob, rec.filename);
+          uploaded++;
+        } catch (e) {
+          console.error('Upload failed:', e);
+          statusEl.textContent = `Upload failed: ${e.message}. Please try again.`;
+          return;
+        }
+      }
+
+      // Show result
+      document.getElementById('result-title').textContent = `${uploaded} recording(s) uploaded`;
+      const noteMap = {
+        morning: 'Your check-in will be processed next time you generate a briefing.',
+        afternoon: 'Your afternoon log will be processed with your next briefing.',
+        evening: 'Your evening reflection will be saved to today\'s log.',
+        note: 'Your voice note will be processed and filed next time ResearchDesk runs.',
+      };
+      document.getElementById('result-note').textContent = noteMap[state.mode] || '';
+      showScreen('screen-result');
+    }
+
+    async function uploadToDrive(blob, filename) {
+      if (!CONFIG.inboxFolderId) throw new Error('Drive folder not configured');
+
+      const metadata = {
+        name: filename,
+        parents: [CONFIG.inboxFolderId],
+      };
+
+      const form = new FormData();
+      form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+      form.append('file', blob);
+
+      const resp = await fetch(
+        'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${state.token}` },
+          body: form,
+        }
+      );
+
+      if (!resp.ok) {
+        const err = await resp.json();
+        throw new Error(err.error?.message || `HTTP ${resp.status}`);
+      }
+      return resp.json();
+    }
+
+    // --- Init ---
+    checkAuthCallback();
+
+    // Check if we have a stored valid session
+    // (tokens from OAuth implicit flow expire in 1hr — user must re-auth each session)
+  </script>
+</body>
+
+</html>

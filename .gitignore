@@ -1,4 +1,4 @@
-# Secrets
+# ── Secrets & credentials ────────────────────────────────────────────────────
 .env
 credentials.json
 token.json
@@ -7,7 +7,39 @@ api_key*.txt
 *secret*.txt
 clientID*.txt
 
-# Python
+# ── Personal memory ──────────────────────────────────────────────────────────
+# User-specific files created during setup or written by the app at runtime.
+# Run  scripts/first_time_setup.py  to generate them.
+# See  *.template.md  files in the same directories for the expected format.
+memory/long_term.md
+memory/projects_status.md
+memory/morning_intake.md
+
+# ── Runtime data directories ─────────────────────────────────────────────────
+# The app writes here during normal use. Directories are tracked (via .gitkeep);
+# their contents are not committed.
+memory/briefings/*
+!memory/briefings/.gitkeep
+memory/daily_logs/*
+!memory/daily_logs/.gitkeep
+memory/voice_logs/*
+!memory/voice_logs/.gitkeep
+
+# ── Task runtime state ───────────────────────────────────────────────────────
+# master_tasks.md is created by first_time_setup.py from the template.
+tasks/master_tasks.md
+tasks/history/*
+!tasks/history/.gitkeep
+
+# ── Personal project files ───────────────────────────────────────────────────
+# Not part of the app codebase — add your own projects/ subdirectories locally.
+projects/CovertConsciousness/
+
+# ── Claude Code local config ─────────────────────────────────────────────────
+# Developer-specific session config; each contributor has their own.
+.claude/
+
+# ── Python ───────────────────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *.pyo
@@ -15,11 +47,11 @@ __pycache__/
 venv/
 env/
 
-# IDE
+# ── IDE ──────────────────────────────────────────────────────────────────────
 .vscode/
 .idea/
 
-# OS
+# ── OS ───────────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 *:Zone.Identifier

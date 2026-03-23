@@ -1,5 +1,7 @@
+import hashlib
 import json
 import logging
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -11,10 +13,13 @@ APP_DIR = Path(__file__).parent.parent.resolve()
 PROJECTS_DIR = (APP_DIR / config.LOCAL_PROJECTS_DIR).resolve()
 MEMORY_DIR = (APP_DIR / config.LOCAL_MEMORY_DIR).resolve()
 TASKS_FILE = (APP_DIR / config.LOCAL_TASKS_FILE).resolve()
+TASKS_DIR = TASKS_FILE.parent
+TASK_STATE_FILE = (TASKS_DIR / "task_state.json").resolve()
+HISTORY_DIR = (TASKS_DIR / "history").resolve()
 
 BRIEFINGS_DIR = (MEMORY_DIR / "briefings").resolve()
 
-_ALLOWED_ROOTS = (PROJECTS_DIR, MEMORY_DIR, TASKS_FILE.parent)
+_ALLOWED_ROOTS = (PROJECTS_DIR, MEMORY_DIR, TASKS_DIR)
 
 
 def _safe_resolve(path: Path) -> Path:
@@ -454,3 +459,341 @@ def append_voice_tasks_to_master(tasks: list[dict]) -> int:
         write_master_tasks(current)
 
     return added
+
+
+# ---------------------------------------------------------------------------
+# Structured task model — parser + sidecar + history
+# ---------------------------------------------------------------------------
+
+_URGENCY_MAP = {
+    "today":      "urgent",
+    "this week":  "this_week",
+    "this month": "this_month",
+    "backlog":    "someday",
+    "done":       "done",
+}
+
+
+def _generate_task_id(title: str) -> str:
+    """Stable 8-char hex ID derived from task title."""
+    return hashlib.md5(title.strip().encode()).hexdigest()[:8]
+
+
+def parse_master_tasks() -> list[dict]:
+    """Parse master_tasks.md into a list of unified task dicts.
+
+    Extracts: id, title, notes, project, urgency, due, estimate, done, status.
+    Kanban/schedule fields default to None (filled in by get_tasks_unified).
+    Skips annotation lines (⚠️, _(…)_ only, continuation indents).
+    """
+    content = read_master_tasks()
+    if not content:
+        return []
+
+    tasks: list[dict] = []
+    current_urgency = "someday"
+
+    for line in content.splitlines():
+        stripped = line.strip()
+
+        # Section headers
+        if stripped.startswith("## "):
+            header = stripped[3:].strip()
+            # Strip leading emoji/symbols
+            header_clean = re.sub(r"^[^\w]+", "", header).strip().lower()
+            current_urgency = _URGENCY_MAP.get(header_clean, current_urgency)
+            continue
+        if stripped.startswith("### "):
+            continue  # subsection — inherit parent urgency
+
+        # Skip annotation lines
+        if not stripped.startswith("- ["):
+            continue
+
+        m = re.match(r"^- \[([x/\s])\]\s+(.+)$", stripped)
+        if not m:
+            continue
+
+        status_char = m.group(1)
+        rest = m.group(2)
+
+        done = status_char == "x"
+        if status_char == "/":
+            md_status = "in_progress"
+        elif done:
+            md_status = "done"
+        else:
+            md_status = "unscheduled"
+
+        # Due date: [due: YYYY-MM-DD]
+        due = None
+        dm = re.search(r"\[due:\s*(\d{4}-\d{2}-\d{2})\]", rest)
+        if dm:
+            due = dm.group(1)
+            rest = (rest[: dm.start()] + rest[dm.end() :]).strip()
+
+        # Estimate: ~Xmin or ~Xh or ~Xhr
+        estimate = None
+        em = re.search(r"~\d+(?:\.\d+)?(?:h|min)", rest)
+        if em:
+            estimate = em.group(0)
+            rest = (rest[: em.start()] + rest[em.end() :]).strip()
+
+        # Project: (@Name) or (Name) where Name is capitalised
+        project = None
+        pm = re.search(r"\(@([^)]+)\)", rest)
+        if pm:
+            project = pm.group(1).strip()
+            rest = (rest[: pm.start()] + rest[pm.end() :]).strip()
+        else:
+            pm2 = re.search(r"\(([A-Z][^)]+)\)", rest)
+            if pm2:
+                project = pm2.group(1).strip()
+                rest = (rest[: pm2.start()] + rest[pm2.end() :]).strip()
+
+        # Notes: _(text)_ inline annotation
+        notes = None
+        nm = re.search(r"_\(([^)]+)\)_", rest)
+        if nm:
+            notes = nm.group(1).strip()
+            rest = (rest[: nm.start()] + rest[nm.end() :]).strip()
+
+        # Clean title: strip trailing " — completed …" for done tasks
+        title = re.sub(r"\s*—\s*completed.*$", "", rest).strip()
+        if not title:
+            continue
+
+        tasks.append({
+            "id":             _generate_task_id(title),
+            "title":          title,
+            "notes":          notes,
+            "project":        project,
+            "urgency":        "done" if done else current_urgency,
+            "due":            due,
+            "estimate":       estimate,
+            "done":           done,
+            "type":           "task",
+            "source":         "manual",
+            "kanban_column":  None,
+            "scheduled_start": None,
+            "scheduled_end":   None,
+            "scheduled_date":  None,
+            "status":         md_status,
+        })
+
+    return tasks
+
+
+def read_task_state() -> dict:
+    """Read task sidecar JSON. Returns {"tasks": {}} if missing or corrupt."""
+    if not TASK_STATE_FILE.exists():
+        return {"tasks": {}}
+    try:
+        return json.loads(TASK_STATE_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {"tasks": {}}
+
+
+def write_task_state(state: dict) -> None:
+    """Persist task sidecar JSON."""
+    TASK_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    TASK_STATE_FILE.write_text(
+        json.dumps(state, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
+def delete_briefing_cache(date: str) -> bool:
+    """Delete the cached briefing file for the given date. Returns True if deleted."""
+    cache_file = BRIEFINGS_DIR / f"{date}.json"
+    if cache_file.exists():
+        cache_file.unlink()
+        return True
+    return False
+
+
+def read_daily_log(date_str: str) -> str:
+    """Read and return the content of memory/daily_logs/{date_str}.md, or '' if missing."""
+    logs_dir = MEMORY_DIR / "daily_logs"
+    log_file = logs_dir / f"{date_str}.md"
+    if not log_file.exists():
+        return ""
+    return log_file.read_text(encoding="utf-8", errors="replace")
+
+
+def list_daily_log_dates() -> list[str]:
+    """Return sorted list of YYYY-MM-DD strings for all existing daily log files."""
+    logs_dir = MEMORY_DIR / "daily_logs"
+    if not logs_dir.exists():
+        return []
+    dates = []
+    for f in logs_dir.iterdir():
+        if f.suffix == ".md" and re.match(r"^\d{4}-\d{2}-\d{2}$", f.stem):
+            dates.append(f.stem)
+    return sorted(dates)
+
+
+def patch_task_state(task_id: str, fields: dict) -> None:
+    """Partially update one task's sidecar entry. Clears fields set to None."""
+    _ALLOWED = {
+        "kanban_column", "scheduled_start", "scheduled_end", "scheduled_date", "status",
+        "times_scheduled", "time_spent_hours", "in_progress_since", "work_sessions",
+    }
+    state = read_task_state()
+    entry = state.setdefault("tasks", {}).setdefault(task_id, {})
+    for k, v in fields.items():
+        if k in _ALLOWED:
+            if v is None:
+                entry.pop(k, None)
+            else:
+                entry[k] = v
+    write_task_state(state)
+
+
+def get_tasks_unified() -> list[dict]:
+    """Parse master_tasks.md and merge with sidecar state.
+
+    Also reconciles: removes sidecar entries for tasks that no longer exist.
+    """
+    tasks = parse_master_tasks()
+    state = read_task_state()
+    task_states: dict = state.get("tasks", {})
+
+    # Orphan cleanup
+    current_ids = {t["id"] for t in tasks}
+    stale = [tid for tid in task_states if tid not in current_ids]
+    if stale:
+        for tid in stale:
+            del task_states[tid]
+        write_task_state(state)
+
+    # Merge sidecar fields into task objects
+    for task in tasks:
+        s = task_states.get(task["id"], {})
+        if s.get("kanban_column"):
+            task["kanban_column"] = s["kanban_column"]
+        if s.get("scheduled_start"):
+            task["scheduled_start"] = s["scheduled_start"]
+        if s.get("scheduled_end"):
+            task["scheduled_end"] = s["scheduled_end"]
+        if s.get("scheduled_date"):
+            task["scheduled_date"] = s["scheduled_date"]
+        if s.get("status"):
+            task["status"] = s["status"]
+        # Metrics fields — default to 0 / None / [] if absent
+        task["times_scheduled"] = s.get("times_scheduled", 0)
+        task["time_spent_hours"] = s.get("time_spent_hours", 0.0)
+        task["in_progress_since"] = s.get("in_progress_since")
+        task["work_sessions"] = s.get("work_sessions", [])
+
+    return tasks
+
+
+def get_tasks_with_due_dates() -> list[dict]:
+    """Scan master_tasks.md for tasks with explicit due dates.
+
+    Looks for patterns:  [due: YYYY-MM-DD]  or  due: YYYY-MM-DD  or  by YYYY-MM-DD.
+    Returns list of {"task": title, "due_date": "YYYY-MM-DD"} dicts, sorted by due_date.
+    Only returns incomplete tasks (skips done tasks).
+    """
+    content = read_master_tasks()
+    if not content:
+        return []
+
+    results = []
+    current_done_section = False
+
+    for line in content.splitlines():
+        stripped = line.strip()
+
+        # Track done section to skip completed tasks
+        if stripped.startswith("## "):
+            header = stripped[3:].strip().lower()
+            current_done_section = "done" in header
+            continue
+
+        if current_done_section:
+            continue
+
+        # Only look at task lines
+        if not stripped.startswith("- ["):
+            continue
+
+        m = re.match(r"^- \[([x\s/])\]\s+(.+)$", stripped)
+        if not m:
+            continue
+
+        status_char = m.group(1)
+        if status_char == "x":
+            continue  # skip completed tasks
+
+        rest = m.group(2)
+
+        # Find due date in various formats
+        dm = re.search(r"\[due:\s*(\d{4}-\d{2}-\d{2})\]", rest)
+        if not dm:
+            dm = re.search(r"\bdue:\s*(\d{4}-\d{2}-\d{2})\b", rest)
+        if not dm:
+            dm = re.search(r"\bby\s+(\d{4}-\d{2}-\d{2})\b", rest)
+        if not dm:
+            dm = re.search(r"\bdeadline:\s*(\d{4}-\d{2}-\d{2})\b", rest)
+
+        if not dm:
+            continue
+
+        due_date = dm.group(1)
+
+        # Clean up task title: remove metadata tags
+        title = rest
+        title = re.sub(r"\[due:\s*\d{4}-\d{2}-\d{2}\]", "", title)
+        title = re.sub(r"~\d+(?:\.\d+)?(?:h|min)", "", title)
+        title = re.sub(r"\(@[^)]+\)", "", title)
+        title = re.sub(r"\([A-Z][^)]+\)", "", title)
+        title = re.sub(r"\s+", " ", title).strip()
+
+        results.append({"task": title, "due_date": due_date})
+
+    results.sort(key=lambda x: x["due_date"])
+    return results
+
+
+def log_scheduled_tasks(date_str: str) -> None:
+    """Snapshot today's scheduled tasks to tasks/history/YYYY-MM-DD.json at EOD.
+
+    Logged status rules:
+    - kanban_column "done"        → "done"       (completed as planned)
+    - kanban_column "inprogress"  → "in_progress" (started, not finished)
+    - kanban_column "todo" / None → "skipped"     (scheduled but not touched)
+
+    Only tasks with a scheduled_start on date_str are included.
+    Unscheduled tasks (no scheduled_start) are omitted entirely.
+    """
+    tasks = get_tasks_unified()
+    snapshot = []
+    for t in tasks:
+        if t.get("scheduled_date") != date_str or not t.get("scheduled_start"):
+            continue
+        col = t.get("kanban_column")
+        if col == "done":
+            eod_status = "done"
+        elif col == "inprogress":
+            eod_status = "in_progress"
+        else:
+            eod_status = "skipped"
+        snapshot.append({
+            "task_id":         t["id"],
+            "title":           t["title"],
+            "project":         t["project"],
+            "urgency":         t["urgency"],
+            "estimate":        t["estimate"],
+            "scheduled_start": t["scheduled_start"],
+            "scheduled_end":   t["scheduled_end"],
+            "eod_status":      eod_status,
+            "date":            date_str,
+        })
+    HISTORY_DIR.mkdir(parents=True, exist_ok=True)
+    history_file = HISTORY_DIR / f"{date_str}.json"
+    history_file.write_text(
+        json.dumps(snapshot, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )

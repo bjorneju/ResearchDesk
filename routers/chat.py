@@ -1,14 +1,18 @@
+import asyncio
 import datetime
+import json
 import logging
 
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from context.context_builder import build_morning_context
+from context.context_builder import build_morning_context, build_morning_context_async
 from services.anthropic_service import (
     generate_morning_briefing,
     generate_schedule,
+    stream_morning_briefing_async,
+    preprocess_briefing_context,
     chat as anthropic_chat,
     update_task_list,
     generate_project_brief,
@@ -21,6 +25,11 @@ from services.eod_service import (
     extract_project_updates,
     suggest_task_updates,
     generate_weekly_summary,
+    log_task_metrics,
+    flush_in_progress_tasks,
+    archive_schedule_to_log,
+    archive_todays_briefing,
+    clear_daily_state,
 )
 from services.file_service import (
     read_master_tasks,
@@ -33,7 +42,11 @@ from services.file_service import (
     write_project_brief,
     load_cached_briefing,
     save_briefing_cache,
+    log_scheduled_tasks,
+    get_tasks_unified,
+    get_tasks_with_due_dates,
 )
+from services.calendar_service import get_upcoming_events
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["chat"])
@@ -91,6 +104,109 @@ async def briefing_regenerate():
     except Exception as exc:
         logger.error("briefing_regenerate failed: %s", exc)
         return JSONResponse(status_code=500, content={"error": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# GET /api/briefing/stream  — SSE streaming generation
+# ---------------------------------------------------------------------------
+
+@router.get("/api/briefing/stream")
+async def briefing_stream(force: bool = Query(default=False)):
+    """
+    Server-Sent Events endpoint that streams briefing generation progress.
+
+    Events emitted:
+      event: stage  — {"stage": str, "label": str}
+      event: chunk  — {"text": str}   (one per Claude token)
+      event: done   — {"schedule": str, "context_health": dict,
+                        "generated_at": str, "cached": bool,
+                        "briefing": str|None}  (briefing only for cache hits)
+      event: error  — {"error": str}
+    """
+    async def _generate():
+        today = datetime.date.today().strftime("%Y-%m-%d")
+
+        def _sse(event: str, data: dict) -> str:
+            return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+        try:
+            # Check cache first (unless force-regenerate)
+            if not force:
+                cached = load_cached_briefing(today)
+                if cached:
+                    yield _sse("stage", {"stage": "loading_cache", "label": "Loading cached briefing…"})
+                    yield _sse("done", {
+                        "briefing": cached.get("briefing_text", ""),
+                        "schedule": cached.get("schedule", ""),
+                        "context_health": {
+                            "token_estimate": (cached.get("context_tokens") or {}).get("token_estimate"),
+                        },
+                        "cached": True,
+                        "generated_at": cached.get("generated_at"),
+                    })
+                    return
+
+            # Stage 1 — parallel context assembly
+            yield _sse("stage", {"stage": "assembling_context", "label": "Assembling context…"})
+            context = await build_morning_context_async()
+
+            # Stage 2 — preprocessing (Drive inbox, voice-to-tasks)
+            # Done here so the SSE event keeps the connection alive during this step.
+            yield _sse("stage", {"stage": "preprocessing", "label": "Processing voice notes…"})
+            await preprocess_briefing_context(context)
+
+            # Stage 3 — stream Claude briefing
+            yield _sse("stage", {"stage": "generating_briefing", "label": "Generating briefing…"})
+            briefing_text = ""
+            async for chunk in stream_morning_briefing_async(context):
+                briefing_text += chunk
+                yield _sse("chunk", {"text": chunk})
+
+            # Stage 3 — generate schedule (blocking, run in thread)
+            yield _sse("stage", {"stage": "generating_schedule", "label": "Generating schedule…"})
+            from services.voice_service import get_voice_logs_since_last_briefing
+            voice_notes = await asyncio.to_thread(get_voice_logs_since_last_briefing)
+            schedule = await asyncio.to_thread(
+                generate_schedule,
+                context.get("tasks", "(none)"),
+                context.get("calendar_today", "(none)"),
+                context.get("morning_intake", ""),
+                voice_notes,
+            )
+
+            # Persist cache
+            generated_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            try:
+                save_briefing_cache(today, {
+                    "date": today,
+                    "generated_at": generated_at,
+                    "briefing_text": briefing_text,
+                    "schedule": schedule,
+                    "tasks_snapshot": context.get("tasks", "(none)"),
+                    "context_tokens": {"token_estimate": context.get("token_estimate")},
+                })
+            except Exception as save_err:
+                logger.error("save_briefing_cache failed: %s", save_err)
+
+            yield _sse("done", {
+                "schedule": schedule,
+                "context_health": {"token_estimate": context.get("token_estimate")},
+                "cached": False,
+                "generated_at": generated_at,
+            })
+
+        except Exception as exc:
+            logger.error("briefing_stream failed: %s", exc)
+            yield _sse("error", {"error": str(exc)})
+
+    return StreamingResponse(
+        _generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -178,25 +294,88 @@ class EodSummarizeBody(BaseModel):
 async def eod_summarize(body: EodSummarizeBody):
     try:
         chat_history = body.messages
+        today_str = datetime.date.today().strftime("%Y-%m-%d")
 
-        # 1. Generate and persist daily log entry
-        log_entry = generate_daily_summary(chat_history)
+        # Step 1 — Gather EOD context data
+        all_tasks = get_tasks_unified()
+        worked_tasks = [t for t in all_tasks if (t.get("time_spent_hours") or 0) > 0]
+        upcoming_events: list[dict] = []
+        try:
+            upcoming_events = get_upcoming_events(days=7)
+        except Exception as e:
+            logger.warning("get_upcoming_events failed (non-fatal): %s", e)
+        upcoming_tasks: list[dict] = []
+        try:
+            upcoming_tasks = get_tasks_with_due_dates()
+        except Exception as e:
+            logger.warning("get_tasks_with_due_dates failed (non-fatal): %s", e)
+
+        # Step 1 — Generate and persist daily log entry
+        log_entry = generate_daily_summary(
+            chat_history,
+            worked_tasks=worked_tasks,
+            upcoming_events=upcoming_events,
+            upcoming_tasks=upcoming_tasks,
+        )
         append_to_daily_log(log_entry)
 
-        # 2. Update projects_status.md
+        # Step 2 — Update projects_status.md
         current_status = read_memory_file("projects_status.md")
         project_updates = extract_project_updates(chat_history, current_status or "(empty)")
         write_memory_file("projects_status.md", project_updates)
 
-        # 3. Update master_tasks.md
+        # Step 3 — Update master_tasks.md
         current_tasks = read_master_tasks() or "(empty)"
         task_updates = suggest_task_updates(chat_history, current_tasks)
         write_master_tasks(task_updates)
+
+        # Step 3b — Snapshot today's scheduled tasks to history
+        try:
+            log_scheduled_tasks(today_str)
+        except Exception as hist_err:
+            logger.warning("log_scheduled_tasks failed (non-fatal): %s", hist_err)
+
+        # Step 4 — Log task metrics snapshot to daily log
+        metrics_logged = 0
+        try:
+            metrics_logged = log_task_metrics(today_str)
+        except Exception as e:
+            logger.warning("log_task_metrics failed (non-fatal): %s", e)
+
+        # Step 5 — Flush any tasks still in_progress at EOD (creates real session entries)
+        eod_now = datetime.datetime.now(datetime.timezone.utc)
+        try:
+            flush_in_progress_tasks(eod_time=eod_now)
+        except Exception as e:
+            logger.warning("flush_in_progress_tasks failed (non-fatal): %s", e)
+
+        # Step 5b — Archive schedule to daily log (approved + confirmed tables)
+        schedule_archived = 0
+        try:
+            schedule_archived = archive_schedule_to_log(today_str)
+        except Exception as e:
+            logger.warning("archive_schedule_to_log failed (non-fatal): %s", e)
+
+        # Step 6 — Archive today's briefing into the daily log
+        briefing_archived = False
+        try:
+            briefing_archived = archive_todays_briefing(today_str)
+        except Exception as e:
+            logger.warning("archive_todays_briefing failed (non-fatal): %s", e)
+
+        # Step 7 — Clear scheduled_date, in_progress_since, and briefing cache
+        try:
+            clear_daily_state(today_str)
+        except Exception as e:
+            logger.warning("clear_daily_state failed (non-fatal): %s", e)
 
         return {
             "log_entry": log_entry,
             "project_updates": project_updates,
             "task_updates": task_updates,
+            "metrics_logged": metrics_logged,
+            "schedule_archived": schedule_archived,
+            "briefing_archived": briefing_archived,
         }
     except Exception as exc:
         logger.error("eod_summarize failed: %s", exc)

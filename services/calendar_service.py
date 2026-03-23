@@ -84,6 +84,38 @@ def get_tomorrows_events() -> list[dict]:
     return _fetch_events(time_min, time_max)
 
 
+def get_upcoming_events(days: int = 14) -> list[dict]:
+    """Return all events in the next N days.
+
+    Includes: events whose title/description contain deadline keywords, AND all-day events.
+    Sorted chronologically.
+    """
+    now = datetime.now(timezone.utc)
+    time_min = now.isoformat()
+    time_max = (now + timedelta(days=days)).isoformat()
+    all_events = _fetch_events(time_min, time_max)
+
+    result = []
+    for e in all_events:
+        start = e.get("start_time", "")
+        title = e.get("title", "")
+        description = e.get("description") or ""
+
+        # Include all-day events (start_time is a date string, not datetime)
+        is_all_day = start and "T" not in start
+
+        # Include events with deadline-like keywords
+        has_keyword = any(
+            kw in (title + " " + description).lower()
+            for kw in DEADLINE_KEYWORDS
+        )
+
+        if is_all_day or has_keyword:
+            result.append(e)
+
+    return result
+
+
 # STATUS: uncalled — needs wiring
 # REASON: Creates a Google Calendar event; no router endpoint exposes it yet.
 def create_event(

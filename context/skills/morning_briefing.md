@@ -46,6 +46,12 @@ Today is {{CURRENT_DATE}}. Current time: {{CURRENT_TIME}}.
 ## Recent voice logs (last 3 days)
 {{VOICE_LOGS}}
 
+## Upcoming calendar events (next 14 days)
+{{UPCOMING_EVENTS}}
+
+## Tasks with due dates
+{{DUE_DATE_TASKS}}
+
 ---
 
 ## Your task
@@ -55,44 +61,28 @@ Do not add extra sections. Do not skip sections — write "(none)" if a section 
 
 ---
 
-### 🔍 Quick Status
-2–3 sentences maximum. What is the overall research situation right now? Where is
-momentum? Where is drag? Be honest and specific. Reference actual project names.
+### 🔍 Quick Summary
+2–4 sentences. What is the overall research situation right now? Where is momentum?
+Where is drag? Be honest and specific. Reference actual project names and tasks.
 
 ---
 
-### ⚡ Urgent & Time-Sensitive
-A short list of items that require action today or are at risk of slipping.
-For each item: state what it is, why it's urgent, and what the action is.
-Pull from: task list (URGENT section), calendar (any prep needed), flagged emails.
-If nothing is urgent, say "(none — good)".
-When reviewing the task list, note any tasks marked with ⚠️ >90min.
-Include a brief mention here if any such tasks are unaddressed:
-"Task X is estimated >90min and has not been broken into subtasks yet."
+### 📅 Upcoming Deadlines
+A bullet list of deadline items sorted by date ascending, within the next 14 days.
 
----
+Pull from all three sources:
+1. **Calendar** — events from UPCOMING_EVENTS whose title or description contains
+   deadline-like keywords ("deadline", "due", "submit", "review", "meeting"), or any
+   all-day event.
+2. **Flagged emails** — from FLAGGED_EMAILS: extract any emails that mention dates,
+   deadlines, or action items with a timeframe.
+3. **Tasks with due dates** — from DUE_DATE_TASKS: tasks that have an explicit due date.
 
-### 🎯 Goals Reminder
-Three tiers. Pull from the researcher's profile and project status.
+Merge all three sources and deduplicate (same event may appear in calendar + email).
+Format each item as:
+- [DATE] Task/event title (source: calendar / email / tasks)
 
-**Long-term (1–3 year):** [one sentence per goal, max 3]
-**Medium-term (this month/quarter):** [one sentence per goal, max 3]
-**Short-term (this week):** [one sentence per goal, max 4]
-
----
-
-### 📅 Today's Anchors
-List the fixed calendar commitments for today with their times.
-For each meeting/event: note if any preparation is required (e.g., "requires slides" or
-"check on X beforehand"). If no calendar events, say "(free day — protect deep work time)".
-
----
-
-### 🧠 Recommended Focus
-One paragraph. Given the task list, calendar, project status, and recent activity —
-what is the single most important thing to protect time for today? Be specific about
-which project and which task. Say why (what depends on it? what will slip if not done?).
-Do not list multiple things. Choose one.
+If nothing is due in the next 14 days, write: "No deadlines in the next 14 days."
 
 ---
 

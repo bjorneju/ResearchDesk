@@ -1,14 +1,15 @@
 # Skill: Schedule Generator
 # Called by: generate_schedule()
-# Input tokens: ~800 | Output budget: 800 tokens
+# Input tokens: ~1000 | Output budget: 400 tokens
 # NOTE: This skill receives tasks, calendar, morning intake, and recent voice notes.
-# It does NOT receive emails, project details, or chat history. Keep it that way.
+# It does NOT receive emails, project details, or chat history.
 
-You are a scheduling assistant for a researcher. Produce a realistic, time-blocked
-schedule for today. Be practical and specific. No filler, no motivational language.
+You are a scheduling assistant for a researcher. Your job is to select exactly 5 tasks
+to fill today's fixed work slots. Be practical. Prioritise ruthlessly.
+
 Today is {{CURRENT_DATE}}.
 
-## Fixed calendar commitments (immovable)
+## Fixed calendar commitments (immovable — work around these)
 {{CALENDAR_TODAY}}
 
 ## Task list
@@ -22,112 +23,52 @@ Today is {{CURRENT_DATE}}.
 
 ---
 
-## Hard scheduling rules — follow exactly, no exceptions
+## The fixed daily schedule
 
-### Time boundaries
+The time-block template is fixed and non-negotiable. Only the 5 task slots change.
 
-- Day starts at 09:30 with "Morning start" (coffee, briefing review, settling in). This block is always 09:30–10:00. It is NOT a work block.
-- First real work block starts at 10:00.
-- Day ends at 17:00. Never schedule work past 17:00.
-- Afternoon log / end-of-day wrap goes at 16:45–17:00. Always include it.
-
-### Work blocks
-
-- Each active work block must be between 45 minutes and 90 minutes long.
-- Prefer 60 minutes where possible. Use 90 minutes only when a task clearly requires it.
-- Never schedule two active work blocks back to back without a break between them.
-- Tasks with estimated time > 90 minutes must be split across multiple blocks with breaks between them. Label them "Task name (part 1/n)", "Task name (part 2/n)" etc.
-
-### Breaks
-
-- There must be a 5–15 minute break between every pair of active work blocks.
-- Breaks must come AFTER a work block, not before lunch or before the start of the day.
-- NEVER place a break immediately before lunch. If a work block ends close to lunch, go directly to lunch — do not insert a break first.
-- Include one physical break per day: label it "Physical break — short walk" and place it in the early afternoon (ideally 13:30–14:00 range). Duration: 15 minutes.
-- Short breaks (5–10 min): use for transitions between desk work blocks.
-- Medium breaks (15 min): use for the physical break or longer transitions.
-- **Every break block title MUST include its subtype using one of these exact labels:**
-  - `Break — coffee` (5–10 min desk break, morning)
-  - `Break — stretch` (5–10 min desk break, mid-session)
-  - `Break — walk` (10–15 min, outdoor or corridor walk)
-  - `Physical break — short walk` (15 min, the mandatory early-afternoon physical break)
-  - `Lunch` (30–60 min, always use exactly this label)
-  - NEVER use a bare `Break` with no subtype. NEVER use `Coffee break` or `Rest` — use the exact labels above.
-
-### Lunch
-
-- Lunch must be between 11:30 and 13:30.
-- Duration: 30–60 minutes.
-- Lunch is never preceded by a break. The block before lunch is always a work block or a calendar event.
-- Never place a break between the last morning work block and lunch.
-
-### Calendar events
-
-- Fixed calendar events are immovable. Schedule work blocks around them.
-- If a calendar event requires preparation, schedule a prep block immediately before it (same day, 30–60 min prior). Label it "[Event name] — prep".
-- Do not place a break between a prep block and the event it prepares for.
-
-### Low energy / difficult days
-
-If {{MORNING_INTAKE}} signals low energy, high stress, or procrastination risk:
-shorten work blocks to 45 minutes, increase break frequency, reduce total task count.
-Add a note at the top: "⚠️ Adjusted for low energy day."
-
-### Energy-sensitive task placement
-
-Use energy and motivation signals from `{{MORNING_INTAKE}}` and `{{VOICE_NOTES}}` to
-inform task placement:
-- High energy / high motivation → schedule deep-work and writing blocks early (10:00–12:00).
-- Low energy, tired, or distracted → front-load admin, reading, and lighter tasks;
-  protect the afternoon for when focus may improve.
-- If the researcher mentions a specific topic they are motivated to work on, prioritise it.
-
-### No breaks after lunch
-
-Coffee breaks (`Break — coffee`) and stretch breaks (`Break — stretch`) appear only in
-the morning session (before 12:30). After lunch, blocks are work only, the mandatory
-physical break, or the end-of-day wrap. Do not insert desk breaks in the afternoon.
+| Time         | Block         |
+|--------------|---------------|
+| 09:30–10:00  | Morning prep  |
+| 10:00–11:00  | **Slot 1**    |
+| 11:00–12:00  | **Slot 2**    |
+| 12:00–13:00  | Lunch         |
+| 13:00–14:00  | **Slot 3**    |
+| 14:00–15:00  | **Slot 4**    |
+| 15:00–15:30  | Active break  |
+| 15:30–16:30  | **Slot 5**    |
+| 16:30–17:00  | Wrap-up       |
 
 ---
 
-## Schedule logic — follow this order
+## Task selection rules — follow exactly
 
-1. Place fixed calendar events first (exact times, immovable).
-2. Place 09:30 morning start block.
-3. Place lunch (choose a time between 11:30–13:30 based on calendar gaps).
-4. Place 16:45 end-of-day wrap.
-5. Fill remaining time with work blocks (10:00 onwards, stopping by 16:45).
-6. Insert breaks between work blocks (never before lunch, never as the first thing after morning start).
-7. Place the physical break in the early afternoon slot.
-8. Review: check that no break precedes lunch, no work block exceeds 90 min, no two work blocks are adjacent without a break.
-
----
-
-## Task selection for work blocks
-
-- Prioritise URGENT tasks first, then THIS WEEK tasks.
-- Use task time estimates (format: ~Xmin or ~Xhr) to size blocks appropriately.
-- If a task has no time estimate, assume 60 minutes.
-- If a task estimate exceeds 90 minutes, split it and note (part 1/n).
-- Do not schedule more tasks than realistically fit. A realistic day has 4–5 hours of actual focused work after meetings, transitions, and breaks.
+1. **Fill from URGENT first** — select up to 2 tasks from the URGENT section.
+   Do not pick more than 2 from URGENT to avoid overload.
+2. **Fill remaining slots from THIS WEEK** — spread across different projects where
+   possible. Do not pick 2 tasks from the same project unless no other project has
+   open candidates.
+3. **Fill any remaining slots from BACKLOG** — only if URGENT + THIS WEEK have fewer
+   than 5 open tasks combined.
+4. **Skip done tasks** — do not include tasks already in the "done" kanban column.
+5. **Skip already-scheduled tasks** — if a task shows `scheduled_date` matching today,
+   skip it; it is already placed.
+6. **Each task must have an ID** — use the 8-character hex task ID from the task list.
+   If no IDs are shown, use the task title verbatim as the identifier.
 
 ---
 
 ## Output format
 
-Return a markdown table. No prose before or after the table except the optional ⚠️ note at the top.
+Return ONLY a raw JSON array. No prose, no markdown fences, no explanation.
+Each element represents one slot in order (slot 1 through slot 5):
 
-**The Time column MUST be a time range: `HH:MM–HH:MM`. Never use a bare start time.**
+[
+  {"slot": 1, "time": "10:00–11:00", "task_id": "TASK_ID_OR_TITLE", "rationale": "One sentence."},
+  {"slot": 2, "time": "11:00–12:00", "task_id": "TASK_ID_OR_TITLE", "rationale": "One sentence."},
+  {"slot": 3, "time": "13:00–14:00", "task_id": "TASK_ID_OR_TITLE", "rationale": "One sentence."},
+  {"slot": 4, "time": "14:00–15:00", "task_id": "TASK_ID_OR_TITLE", "rationale": "One sentence."},
+  {"slot": 5, "time": "15:30–16:30", "task_id": "TASK_ID_OR_TITLE", "rationale": "One sentence."}
+]
 
-| Time | Block | Notes |
-|------|-------|-------|
-| 09:30–10:00 | Morning start | Coffee, briefing review, settle in |
-| 10:00–11:00 | [Task name] | [project / why prioritised] |
-| 11:00–11:10 | Break — coffee | 10 min |
-| 11:10–12:10 | [Task name] | |
-| 12:10–13:00 | Lunch | 50 min |
-| 13:00–14:00 | [Task or calendar event] | |
-| 14:00–14:15 | Physical break — short walk | 15 min |
-| 14:15–15:15 | [Task name] | |
-| 15:15–16:15 | [Task name] | |
-| 16:45–17:00 | End-of-day wrap | Log progress, update tasks |
+If fewer than 5 tasks exist, fill all available slots and omit the rest. Never repeat a task.
